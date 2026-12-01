@@ -81,24 +81,7 @@ class CreditsPillBar extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '${quota.remainingMinutes} / ${quota.limitMinutes} credits left',
-                          maxLines: 1,
-                          softWrap: false,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  const Spacer(),
                   if (!isPro && onTapUpgrade != null)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -126,6 +109,16 @@ class CreditsPillBar extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
+              Text(
+                '${quota.remainingMinutes} / ${quota.limitMinutes} credits left',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(999),
                 child: LinearProgressIndicator(

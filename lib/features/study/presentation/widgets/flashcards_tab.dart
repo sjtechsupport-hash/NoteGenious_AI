@@ -15,14 +15,18 @@ class FlashcardsTab extends StatefulWidget {
 }
 
 class _FlashcardsTabState extends State<FlashcardsTab>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late List<FlashcardModel> _deck;
   late final AnimationController _flipController;
   late final Animation<double> _flipAnim;
+  late final AnimationController _dragController;
 
   int _index = 0;
   bool _showBack = false;
   bool _vibrantStyle = true;
+  double _dragOffset = 0;
+  double _dragStartOffset = 0;
+  double _dragEndOffset = 0;
   final Set<String> _knownIds = <String>{};
 
   @override
@@ -31,12 +35,21 @@ class _FlashcardsTabState extends State<FlashcardsTab>
     _deck = widget.flashcards.toList();
     _flipController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 480),
     );
     _flipAnim = CurvedAnimation(
       parent: _flipController,
       curve: Curves.easeInOutCubic,
     );
+    _dragController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() {
+        final t = Curves.easeOutCubic.transform(_dragController.value);
+        setState(() {
+          _dragOffset = _dragStartOffset + (_dragEndOffset - _dragStartOffset) * t;
+        });
+      });
   }
 
   @override
@@ -46,13 +59,16 @@ class _FlashcardsTabState extends State<FlashcardsTab>
       _deck = widget.flashcards.toList();
       _index = 0;
       _showBack = false;
+      _dragOffset = 0;
       _flipController.reset();
+      _dragController.reset();
     }
   }
 
   @override
   void dispose() {
     _flipController.dispose();
+    _dragController.dispose();
     super.dispose();
   }
 
@@ -71,7 +87,9 @@ class _FlashcardsTabState extends State<FlashcardsTab>
       _deck.shuffle(Random());
       _index = 0;
       _showBack = false;
+      _dragOffset = 0;
       _flipController.reset();
+      _dragController.reset();
     });
   }
 
@@ -80,7 +98,9 @@ class _FlashcardsTabState extends State<FlashcardsTab>
     setState(() {
       _index = nextIndex.clamp(0, _deck.length - 1);
       _showBack = false;
+      _dragOffset = 0;
       _flipController.reset();
+      _dragController.reset();
     });
   }
 
@@ -89,6 +109,49 @@ class _FlashcardsTabState extends State<FlashcardsTab>
       if (!_knownIds.remove(id)) {
         _knownIds.add(id);
       }
+    });
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    if (_dragController.isAnimating) _dragController.stop();
+    setState(() {
+      _dragOffset += details.delta.dx;
+    });
+  }
+
+  Future<void> _handleDragEnd(DragEndDetails details) async {
+    final velocity = details.primaryVelocity ?? 0;
+    final shouldAdvance = _dragOffset.abs() > 90 || velocity.abs() > 450;
+
+    if (!shouldAdvance) {
+      _dragStartOffset = _dragOffset;
+      _dragEndOffset = 0;
+      await _dragController.forward(from: 0);
+      return;
+    }
+
+    final swipedRight = _dragOffset > 0 || velocity > 450;
+    final currentCard = _deck[_index];
+
+    _dragStartOffset = _dragOffset;
+    _dragEndOffset = swipedRight ? 420 : -420;
+    await _dragController.forward(from: 0);
+    if (!mounted) return;
+
+    setState(() {
+      if (swipedRight) {
+        _knownIds.add(currentCard.id);
+      } else {
+        _knownIds.remove(currentCard.id);
+      }
+      if (_index < _deck.length - 1) {
+        _index++;
+      } else if (!swipedRight && _index > 0) {
+        _index--;
+      }
+      _showBack = false;
+      _dragOffset = 0;
+      _flipController.reset();
     });
   }
 
@@ -195,54 +258,120 @@ class _FlashcardsTabState extends State<FlashcardsTab>
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: GestureDetector(
-              onTap: _toggleFlip,
-              onHorizontalDragEnd: (details) {
-                final v = details.primaryVelocity ?? 0;
-                if (v < -250 && _index < _deck.length - 1) {
-                  _goTo(_index + 1);
-                } else if (v > 250 && _index > 0) {
-                  _goTo(_index - 1);
-                }
-              },
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: AnimatedBuilder(
-                  key: ValueKey(card.id),
-                  animation: _flipAnim,
-                  builder: (context, _) {
-                    final angle = _flipAnim.value * pi;
-                    final isBackFace = angle >= pi / 2;
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                if (_index + 2 < _deck.length)
+                  Transform.translate(
+                    offset: const Offset(0, 18),
+                    child: Transform.scale(
+                      scale: 0.88,
+                      child: _DeckBackdropCard(isDark: isDark, depth: 2),
+                    ),
+                  ),
+                if (_index + 1 < _deck.length)
+                  Transform.translate(
+                    offset: const Offset(0, 10),
+                    child: Transform.scale(
+                      scale: 0.94,
+                      child: _DeckBackdropCard(isDark: isDark, depth: 1),
+                    ),
+                  ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 240),
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0.06, 0),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  ),
+                  child: GestureDetector(
+                    key: ValueKey(card.id),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggleFlip,
+                    onHorizontalDragUpdate: _handleDragUpdate,
+                    onHorizontalDragEnd: _handleDragEnd,
+                    child: Transform.translate(
+                      offset: Offset(_dragOffset, 0),
+                      child: Transform.rotate(
+                        angle: _dragOffset * 0.0006,
+                        child: Stack(
+                          children: [
+                            AnimatedBuilder(
+                              animation: _flipAnim,
+                              builder: (context, _) {
+                                final angle = _flipAnim.value * pi;
+                                final isBackFace = angle >= pi / 2;
+                                final midFlipScale = 1.0 - 0.04 * sin(angle);
 
-                    return Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.identity()
-                        ..setEntry(3, 2, 0.001)
-                        ..rotateY(angle),
-                      child: isBackFace
-                          ? Transform(
-                              alignment: Alignment.center,
-                              transform: Matrix4.identity()..rotateY(pi),
-                              child: _FlashcardFace(
-                                isBack: true,
-                                isDark: isDark,
-                                vibrantStyle: _vibrantStyle,
-                                text: card.back,
-                              ),
-                            )
-                          : _FlashcardFace(
-                              isBack: false,
-                              isDark: isDark,
-                              vibrantStyle: _vibrantStyle,
-                              text: card.front,
+                                return Transform(
+                                  alignment: Alignment.center,
+                                  transform: Matrix4.identity()
+                                    ..setEntry(3, 2, 0.0018)
+                                    ..scaleByDouble(
+                                      midFlipScale,
+                                      midFlipScale,
+                                      1.0,
+                                      1.0,
+                                    )
+                                    ..rotateY(angle),
+                                  child: isBackFace
+                                      ? Transform(
+                                          alignment: Alignment.center,
+                                          transform: Matrix4.identity()
+                                            ..rotateY(pi),
+                                          child: _FlashcardFace(
+                                            isBack: true,
+                                            isDark: isDark,
+                                            vibrantStyle: _vibrantStyle,
+                                            text: card.back,
+                                          ),
+                                        )
+                                      : _FlashcardFace(
+                                          isBack: false,
+                                          isDark: isDark,
+                                          vibrantStyle: _vibrantStyle,
+                                          text: card.front,
+                                        ),
+                                );
+                              },
                             ),
-                    );
-                  },
+                            if (_dragOffset > 24)
+                              Positioned(
+                                top: 20,
+                                left: 20,
+                                child: _SwipeStamp(
+                                  label: 'KNOWN',
+                                  color: AppTheme.statusReady,
+                                  opacity: (_dragOffset / 110).clamp(0.0, 1.0),
+                                ),
+                              ),
+                            if (_dragOffset < -24)
+                              Positioned(
+                                top: 20,
+                                right: 20,
+                                child: _SwipeStamp(
+                                  label: 'REVIEW AGAIN',
+                                  color: AppTheme.proAmber,
+                                  opacity:
+                                      (-_dragOffset / 110).clamp(0.0, 1.0),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           Row(
             children: [
               IconButton.outlined(
@@ -290,6 +419,67 @@ class _FlashcardsTabState extends State<FlashcardsTab>
   }
 }
 
+class _DeckBackdropCard extends StatelessWidget {
+  const _DeckBackdropCard({required this.isDark, required this.depth});
+
+  final bool isDark;
+  final int depth;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      decoration: BoxDecoration(
+        color: isDark
+            ? (depth == 1 ? const Color(0xFF1A2136) : const Color(0xFF14192A))
+            : (depth == 1 ? const Color(0xFFEAE8FF) : const Color(0xFFF3F2FF)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: scheme.outline.withValues(alpha: depth == 1 ? 0.8 : 0.5),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwipeStamp extends StatelessWidget {
+  const _SwipeStamp({
+    required this.label,
+    required this.color,
+    required this.opacity,
+  });
+
+  final String label;
+  final Color color;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: opacity,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color, width: 2),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w800,
+            fontSize: 13,
+            letterSpacing: 0.8,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FlashcardFace extends StatelessWidget {
   const _FlashcardFace({
     required this.isBack,
@@ -312,6 +502,8 @@ class _FlashcardFace extends StatelessWidget {
     late final Color borderColor;
     late final Color badgeBg;
     late final Color badgeFg;
+    late final Color textColor;
+    late final Color hintColor;
 
     if (!vibrantStyle) {
       gradientColors = [
@@ -325,26 +517,22 @@ class _FlashcardFace extends StatelessWidget {
           ? AppTheme.statusReady.withValues(alpha: 0.14)
           : scheme.primaryContainer;
       badgeFg = isBack ? AppTheme.statusReady : scheme.primary;
+      textColor = scheme.onSurface;
+      hintColor = scheme.onSurfaceVariant;
     } else if (isBack) {
-      gradientColors = isDark
-          ? const [Color(0xFF0E2C29), Color(0xFF132238)]
-          : const [Color(0xFFECFDF5), Color(0xFFF0FDFA)];
-      borderColor = isDark
-          ? const Color(0xFF10B981).withValues(alpha: 0.65)
-          : const Color(0xFF34D399);
-      badgeBg = AppTheme.statusReady.withValues(alpha: isDark ? 0.2 : 0.14);
-      badgeFg = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+      gradientColors = const [Color(0xFF059669), Color(0xFF0D9488)];
+      borderColor = const Color(0xFF34D399);
+      badgeBg = Colors.white.withValues(alpha: 0.2);
+      badgeFg = Colors.white;
+      textColor = Colors.white;
+      hintColor = Colors.white.withValues(alpha: 0.85);
     } else {
-      gradientColors = isDark
-          ? const [Color(0xFF0F293A), Color(0xFF132035)]
-          : const [Color(0xFFF6F3FF), Color(0xFFFFFFFF)];
-      borderColor = isDark
-          ? const Color(0xFF2288A8).withValues(alpha: 0.65)
-          : const Color(0xFFC4B5FD);
-      badgeBg = isDark
-          ? const Color(0xFF0EA5E9).withValues(alpha: 0.18)
-          : const Color(0xFFEDE9FE);
-      badgeFg = isDark ? const Color(0xFF38BDF8) : AppTheme.primaryIndigo;
+      gradientColors = const [Color(0xFF4F46E5), Color(0xFF7C3AED)];
+      borderColor = const Color(0xFFA78BFA);
+      badgeBg = Colors.white.withValues(alpha: 0.2);
+      badgeFg = Colors.white;
+      textColor = Colors.white;
+      hintColor = Colors.white.withValues(alpha: 0.85);
     }
 
     return Container(
@@ -360,9 +548,10 @@ class _FlashcardFace extends StatelessWidget {
         border: Border.all(color: borderColor, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: borderColor.withValues(alpha: isDark ? 0.14 : 0.18),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: (vibrantStyle ? gradientColors.first : borderColor)
+                .withValues(alpha: isDark ? 0.35 : 0.26),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -392,8 +581,8 @@ class _FlashcardFace extends StatelessWidget {
                       isBack ? 'ANSWER' : 'QUESTION',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: badgeFg,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.7,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
                       ),
                     ),
                   ],
@@ -403,7 +592,7 @@ class _FlashcardFace extends StatelessWidget {
               Icon(
                 Icons.cached_rounded,
                 size: 18,
-                color: scheme.onSurfaceVariant,
+                color: hintColor,
               ),
             ],
           ),
@@ -415,8 +604,12 @@ class _FlashcardFace extends StatelessWidget {
                 text,
                 textAlign: TextAlign.center,
                 style: isBack
-                    ? theme.textTheme.titleLarge?.copyWith(height: 1.35)
+                    ? theme.textTheme.titleLarge?.copyWith(
+                        color: textColor,
+                        height: 1.35,
+                      )
                     : theme.textTheme.headlineSmall?.copyWith(
+                        color: textColor,
                         fontWeight: FontWeight.w700,
                         height: 1.3,
                       ),
@@ -430,13 +623,13 @@ class _FlashcardFace extends StatelessWidget {
               Icon(
                 Icons.touch_app_outlined,
                 size: 14,
-                color: scheme.onSurfaceVariant,
+                color: hintColor,
               ),
               const SizedBox(width: 6),
               Text(
                 'Tap to flip • Swipe for next',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                  color: hintColor,
                 ),
               ),
             ],

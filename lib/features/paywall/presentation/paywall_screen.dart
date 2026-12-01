@@ -152,7 +152,6 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final packages = _sortedPackages();
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       appBar: AppBar(
@@ -165,142 +164,211 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         ),
         title: const Text('NoteGenius Pro'),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, 28 + bottomInset),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppTheme.primaryIndigo, AppTheme.primaryViolet],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primaryIndigo.withValues(alpha: 0.35),
-                        blurRadius: 20,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.workspace_premium_rounded,
-                    color: Colors.white,
-                    size: 30,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Unlock NoteGenius Pro',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Turn PDFs, YouTube lectures, photos & audio into visual notes, 1-page exam cheat sheets & AI podcasts.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 18),
-              _BenefitsCard(benefits: _benefits, isDark: isDark),
-              const SizedBox(height: 16),
-              if (_loadingOfferings)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (packages.isNotEmpty) ...[
-                for (var i = 0; i < packages.length; i++)
-                  _PlanOptionCard(
-                    title: packages[i].packageType == PackageType.annual
-                        ? 'Pro Annual'
-                        : packages[i].packageType == PackageType.monthly
-                            ? 'Pro Monthly'
-                            : packages[i].storeProduct.title,
-                    price: packages[i].storeProduct.priceString,
-                    subtitle: packages[i].packageType == PackageType.annual
-                        ? 'Best value • Billed yearly'
-                        : 'Flexible monthly billing',
-                    badgeText: packages[i].packageType == PackageType.annual
-                        ? 'BEST VALUE • SAVE 33%'
-                        : null,
-                    selected: i == _selectedIndex,
-                    isDark: isDark,
-                    onTap: () => setState(() => _selectedIndex = i),
-                  ),
-              ] else ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF131832)
-                        : scheme.primaryContainer.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: scheme.primary.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Row(
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 18,
-                        color: scheme.primary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Preview pricing shown. Google Play billing is activating soon.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface,
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              AppTheme.primaryIndigo,
+                              AppTheme.primaryViolet,
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                           ),
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  AppTheme.primaryIndigo.withValues(alpha: 0.3),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.workspace_premium_rounded,
+                          color: Colors.white,
+                          size: 24,
                         ),
                       ),
-                      TextButton(
-                        onPressed: _processing ? null : _loadOfferings,
-                        child: const Text('Retry'),
-                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                _PlanOptionCard(
-                  title: 'Pro Annual',
-                  price: '₹1,999/year',
-                  subtitle: '~₹167/mo • Billed yearly',
-                  badgeText: 'BEST VALUE • SAVE 33%',
-                  selected: _selectedIndex == _PlanKind.annual.index,
-                  isDark: isDark,
-                  onTap: () =>
-                      setState(() => _selectedIndex = _PlanKind.annual.index),
-                ),
-                _PlanOptionCard(
-                  title: 'Pro Monthly',
-                  price: '₹249/month',
-                  subtitle: 'Flexible monthly billing',
-                  badgeText: null,
-                  selected: _selectedIndex == _PlanKind.monthly.index,
-                  isDark: isDark,
-                  onTap: () =>
-                      setState(() => _selectedIndex = _PlanKind.monthly.index),
-                ),
-              ],
-              const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Unlock NoteGenius Pro',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Turn lectures, PDFs, photos & YouTube into visual notes, exam cheat sheets & AI podcasts.',
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _BenefitsCard(benefits: _benefits, isDark: isDark),
+                  const SizedBox(height: 12),
+                  if (_loadingOfferings)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (packages.isNotEmpty) ...[
+                    for (var i = 0; i < packages.length; i++)
+                      _PlanOptionCard(
+                        title: packages[i].packageType == PackageType.annual
+                            ? 'Pro Annual'
+                            : packages[i].packageType == PackageType.monthly
+                                ? 'Pro Monthly'
+                                : packages[i].storeProduct.title,
+                        price: packages[i].storeProduct.priceString,
+                        subtitle: packages[i].packageType == PackageType.annual
+                            ? 'Best value • Billed yearly'
+                            : 'Flexible monthly billing',
+                        badgeText: packages[i].packageType == PackageType.annual
+                            ? 'BEST VALUE • SAVE 33%'
+                            : null,
+                        selected: i == _selectedIndex,
+                        isDark: isDark,
+                        onTap: () => setState(() => _selectedIndex = i),
+                      ),
+                  ] else ...[
+                    _PlanOptionCard(
+                      title: 'Pro Annual',
+                      price: '₹1,999/year',
+                      subtitle: '~₹167/mo • Billed yearly',
+                      badgeText: 'BEST VALUE • SAVE 33%',
+                      selected: _selectedIndex == _PlanKind.annual.index,
+                      isDark: isDark,
+                      onTap: () => setState(
+                        () => _selectedIndex = _PlanKind.annual.index,
+                      ),
+                    ),
+                    _PlanOptionCard(
+                      title: 'Pro Monthly',
+                      price: '₹249/month',
+                      subtitle: 'Flexible monthly billing',
+                      badgeText: null,
+                      selected: _selectedIndex == _PlanKind.monthly.index,
+                      isDark: isDark,
+                      onTap: () => setState(
+                        () => _selectedIndex = _PlanKind.monthly.index,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF131832)
+                            : scheme.primaryContainer.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
+                            size: 16,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Preview pricing • Play billing activating soon',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: const Size(0, 30),
+                            ),
+                            onPressed: _processing ? null : _loadOfferings,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          _StickyPaywallFooter(
+            ctaLabel: _ctaLabel(packages),
+            processing: _processing,
+            loadingOfferings: _loadingOfferings,
+            onPrimaryPressed: () => _onPrimaryCtaPressed(packages),
+            onRestorePressed: _restorePurchases,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StickyPaywallFooter extends StatelessWidget {
+  const _StickyPaywallFooter({
+    required this.ctaLabel,
+    required this.processing,
+    required this.loadingOfferings,
+    required this.onPrimaryPressed,
+    required this.onRestorePressed,
+  });
+
+  final String ctaLabel;
+  final bool processing;
+  final bool loadingOfferings;
+  final VoidCallback onPrimaryPressed;
+  final VoidCallback onRestorePressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor,
+        border: Border(
+          top: BorderSide(color: scheme.outline.withValues(alpha: 0.7)),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
@@ -310,8 +378,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   boxShadow: [
                     BoxShadow(
                       color: AppTheme.primaryIndigo.withValues(alpha: 0.35),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
@@ -319,15 +387,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.transparent,
                     shadowColor: Colors.transparent,
-                    minimumSize: const Size.fromHeight(54),
+                    minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  onPressed: (_processing || _loadingOfferings)
-                      ? null
-                      : () => _onPrimaryCtaPressed(packages),
-                  child: _processing
+                  onPressed:
+                      (processing || loadingOfferings) ? null : onPrimaryPressed,
+                  child: processing
                       ? const SizedBox(
                           width: 20,
                           height: 20,
@@ -337,7 +404,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                           ),
                         )
                       : Text(
-                          _ctaLabel(packages),
+                          ctaLabel,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
@@ -346,31 +413,41 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Center(
-                child: TextButton.icon(
-                  onPressed: _processing ? null : _restorePurchases,
-                  icon: Icon(
-                    Icons.history_rounded,
-                    size: 18,
-                    color: scheme.primary,
-                  ),
-                  label: Text(
-                    'Restore Purchases',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                    ),
+                    onPressed: processing ? null : onRestorePressed,
+                    icon: Icon(
+                      Icons.history_rounded,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                    label: Text(
+                      'Restore Purchases',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 4),
               Text(
-                'Auto-renews unless cancelled 24h before period ends.\nCancel anytime in Play Store.',
+                'Auto-renews unless cancelled 24h before period ends • Cancel in Play Store',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
+                style: theme.textTheme.labelSmall?.copyWith(
                   color: scheme.onSurfaceVariant,
-                  height: 1.4,
                 ),
               ),
             ],
@@ -412,7 +489,7 @@ class _PlanOptionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           decoration: BoxDecoration(
             color: selected
                 ? (isDark
@@ -433,7 +510,7 @@ class _PlanOptionCard extends StatelessWidget {
                   children: [
                     if (badgeText != null) ...[
                       _BestValueBadge(label: badgeText!),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                     ],
                     Text(
                       title,
@@ -451,19 +528,14 @@ class _PlanOptionCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    price,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+              const SizedBox(width: 10),
+              Text(
+                price,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               _RadioIndicator(selected: selected),
             ],
           ),
@@ -486,10 +558,10 @@ class _BenefitsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF131826) : theme.cardTheme.color,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: theme.colorScheme.outline),
       ),
       child: Column(
@@ -519,11 +591,13 @@ class _BestValueBadge extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        softWrap: false,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 10.5,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
         ),
       ),
     );
@@ -573,24 +647,24 @@ class _BenefitLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
-            padding: EdgeInsets.only(top: 2),
+            padding: EdgeInsets.only(top: 1),
             child: Icon(
               Icons.check_circle_rounded,
-              size: 17,
+              size: 16,
               color: AppTheme.statusReady,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
               style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w500,
               ),
             ),

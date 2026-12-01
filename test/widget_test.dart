@@ -7,13 +7,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:note_genius_ai/core/config/app_env.dart';
 import 'package:note_genius_ai/core/constants/app_constants.dart';
 import 'package:note_genius_ai/core/services/device_id_service.dart';
+import 'package:note_genius_ai/core/services/supabase_client_provider.dart';
 import 'package:note_genius_ai/core/theme/app_theme.dart';
 import 'package:note_genius_ai/core/theme/theme_mode_provider.dart';
 import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
 import 'package:note_genius_ai/features/notes/domain/note_model.dart';
 import 'package:note_genius_ai/features/paywall/presentation/paywall_screen.dart';
 import 'package:note_genius_ai/features/quota/domain/quota_status.dart';
+import 'package:note_genius_ai/features/quota/presentation/quota_notifier.dart';
 import 'package:note_genius_ai/features/quota/presentation/widgets/credits_pill_bar.dart';
+import 'package:note_genius_ai/features/settings/presentation/settings_screen.dart';
 import 'package:note_genius_ai/features/study/presentation/widgets/flashcards_tab.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:note_genius_ai/features/quota/data/entitlement_service.dart';
@@ -154,7 +157,7 @@ void main() {
     expect(find.text('Upgrade'), findsOneWidget);
   });
 
-  testWidgets('FlashcardsTab flips 3D card on tap and disposes cleanly',
+  testWidgets('FlashcardsTab flips 3D card across animation frames and disposes cleanly',
       (WidgetTester tester) async {
     const deck = [
       FlashcardModel(
@@ -182,6 +185,8 @@ void main() {
     expect(find.text('What is causal diamond?'), findsOneWidget);
 
     await tester.tap(find.text('What is causal diamond?'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
     expect(find.text('ANSWER'), findsOneWidget);
@@ -193,4 +198,46 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('SettingsScreen renders System, Light, Dark options without overflow',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'anon-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          supabaseClientProvider.overrideWithValue(client),
+          entitlementServiceProvider.overrideWithValue(
+            _EmptyOfferingsEntitlementService(),
+          ),
+          quotaNotifierProvider.overrideWith(_StaticQuotaNotifier.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme(),
+          home: const SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('System'), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Dark'), findsOneWidget);
+    expect(find.text('15 / 15 credits left'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _StaticQuotaNotifier extends QuotaNotifier {
+  @override
+  Future<QuotaStatus> build() async => QuotaStatus.defaultFree();
 }
