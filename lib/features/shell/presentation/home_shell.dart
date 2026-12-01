@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../capture/presentation/home_capture_screen.dart';
 import '../../notes/presentation/home_screen.dart';
 import '../../quota/presentation/quota_notifier.dart';
 import '../../settings/presentation/settings_screen.dart';
@@ -36,6 +37,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: IndexedStack(
         index: _currentIndex,
         children: const [
+          HomeCaptureScreen(),
           HomeScreen(),
           SettingsScreen(),
         ],
@@ -45,9 +47,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         onDestinationSelected: (idx) => setState(() => _currentIndex = idx),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.library_books_outlined),
-            selectedIcon: Icon(Icons.library_books_rounded),
-            label: 'Notes',
+            icon: Icon(Icons.auto_awesome_outlined),
+            selectedIcon: Icon(Icons.auto_awesome_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.article_outlined),
+            selectedIcon: Icon(Icons.article_rounded),
+            label: 'Library',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),

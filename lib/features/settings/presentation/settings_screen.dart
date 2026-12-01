@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/supabase_client_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../capture/domain/target_language.dart';
+import '../../capture/presentation/target_language_picker.dart';
 import '../../paywall/presentation/paywall_screen.dart';
 import '../../quota/domain/quota_status.dart';
 import '../../quota/presentation/quota_notifier.dart';
@@ -144,6 +146,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final user = ref.watch(supabaseClientProvider).auth.currentUser;
     final quota = ref.watch(quotaNotifierProvider).asData?.value ??
         QuotaStatus.defaultFree();
+    final targetLanguage = ref.watch(targetLanguageProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -207,6 +210,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.translate_rounded),
+                  title: const Text('Default Output Language'),
+                  subtitle: Text(targetLanguage.label),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showTargetLanguagePicker(context, ref),
+                ),
+                const Divider(height: 1),
                 if (!quota.isPro)
                   ListTile(
                     leading: const Icon(

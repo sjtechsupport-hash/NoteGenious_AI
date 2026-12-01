@@ -122,13 +122,19 @@ class EntitlementService {
     final deviceHash = await deviceIdService.getDeviceHash();
     final previous = readCachedQuota();
 
-    final res = await supabase.functions.invoke(
-      AppConstants.fnSyncSubscription,
-      body: <String, dynamic>{
-        'device_hash': deviceHash,
-        'force': force,
-      },
-    );
+    final FunctionResponse res;
+    try {
+      res = await supabase.functions.invoke(
+        AppConstants.fnSyncSubscription,
+        body: <String, dynamic>{
+          'device_hash': deviceHash,
+          'force': force,
+        },
+      );
+    } on FunctionException {
+      if (previous != null) return previous;
+      return fetchAuthoritativeQuota();
+    }
 
     if (res.status >= 400 || res.data is! Map) {
       // Fallback to authoritative RPC if sync-subscription is temporarily unavailable

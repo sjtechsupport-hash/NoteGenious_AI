@@ -10,6 +10,7 @@ class HiveCacheService {
       Hive.openBox<dynamic>(AppConstants.entitlementsBoxName),
       Hive.openBox<dynamic>(AppConstants.notesBoxName),
       Hive.openBox<dynamic>(AppConstants.chatHistoryBoxName),
+      Hive.openBox<dynamic>(AppConstants.settingsBoxName),
     ]);
   }
 
@@ -21,6 +22,9 @@ class HiveCacheService {
 
   static Box<dynamic> get chatHistoryBox =>
       Hive.box<dynamic>(AppConstants.chatHistoryBoxName);
+
+  static Box<dynamic> get settingsBox =>
+      Hive.box<dynamic>(AppConstants.settingsBoxName);
 
   /// Clears user-owned caches on Sign Out or Delete Account.
   /// Intentionally never touches `FlutterSecureStorage` (`notegenius_device_hash_v1`).

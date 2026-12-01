@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../capture/presentation/create_note_sheet.dart';
 import '../../paywall/presentation/paywall_screen.dart';
 import '../../quota/domain/quota_status.dart';
 import '../../quota/presentation/quota_notifier.dart';
@@ -34,98 +35,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _openCreateNoteSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) {
-        final theme = Theme.of(ctx);
-        final scheme = theme.colorScheme;
-        final options = <({IconData icon, String title, String subtitle})>[
-          (
-            icon: Icons.mic_rounded,
-            title: 'Record Audio',
-            subtitle: 'Background-safe lecture & meeting recorder (.m4a)',
-          ),
-          (
-            icon: Icons.picture_as_pdf_outlined,
-            title: 'Upload PDF',
-            subtitle: 'Extract notes & cheat sheets from PDFs up to 15 MB',
-          ),
-          (
-            icon: Icons.image_outlined,
-            title: 'Scan Image / Whiteboard',
-            subtitle: 'OCR & synthesize slides or handwritten notes',
-          ),
-          (
-            icon: Icons.play_circle_outline_rounded,
-            title: 'YouTube Video',
-            subtitle: 'Paste any YouTube link to generate study notes',
-          ),
-          (
-            icon: Icons.notes_rounded,
-            title: 'Paste Text or Topic',
-            subtitle: 'Instant structured notes from text or a study topic',
-          ),
-        ];
-
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Create Study Note', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 4),
-                Text(
-                  'Capture flows will be wired in Phase 2.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                for (final opt in options)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(color: scheme.outline),
-                      ),
-                      leading: CircleAvatar(
-                        backgroundColor: scheme.primaryContainer,
-                        child: Icon(opt.icon, color: scheme.primary),
-                      ),
-                      title: Text(opt.title),
-                      subtitle: Text(
-                        opt.subtitle,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: const Chip(
-                        label: Text('Phase 2'),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onTap: () {
-                        Navigator.of(ctx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              '${opt.title} will be enabled in Phase 2.',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    CaptureCoordinator.openCreateNoteSheet(context, ref);
   }
 
   Future<void> _confirmDelete(NoteModel note) async {
@@ -188,11 +98,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('NoteGenius AI'),
+        title: const Text('Library'),
         actions: [
           IconButton(
-            tooltip: 'Sync credits',
-            icon: const Icon(Icons.sync_rounded),
+            tooltip: 'Sync credits & library',
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: _refreshAll,
           ),
         ],
@@ -200,7 +110,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openCreateNoteSheet,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('New Note'),
+        label: const Text('New'),
       ),
       body: RefreshIndicator(
         onRefresh: _refreshAll,
@@ -353,12 +263,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               filter.query.isNotEmpty ||
                                       filter.sourceType != null
                                   ? 'Try clearing your search or filter chips.'
-                                  : 'Tap "New Note" to record audio or upload study materials.',
+                                  : 'Capture a lecture, YouTube link, PDF, photo, or text to build your first AI study pack.',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
+                            if (filter.query.isEmpty &&
+                                filter.sourceType == null) ...[
+                              const SizedBox(height: 18),
+                              FilledButton.icon(
+                                onPressed: _openCreateNoteSheet,
+                                icon: const Icon(Icons.add_rounded),
+                                label: const Text('Create First Note'),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -383,6 +302,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           );
                         },
+                        onRetry: note.status == NoteStatus.failed
+                            ? () => CaptureCoordinator.retryNote(
+                                context,
+                                ref,
+                                note,
+                              )
+                            : null,
                         onDelete: () => _confirmDelete(note),
                       );
                     },
@@ -402,11 +328,13 @@ class _NoteCard extends StatelessWidget {
     required this.note,
     required this.onTap,
     required this.onDelete,
+    this.onRetry,
   });
 
   final NoteModel note;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -513,6 +441,16 @@ class _NoteCard extends StatelessWidget {
                             ),
                           ),
                         const Spacer(),
+                        if (onRetry != null)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: onRetry,
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('Retry'),
+                          ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
