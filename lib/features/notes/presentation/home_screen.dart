@@ -3,8 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../capture/presentation/create_note_sheet.dart';
-import '../../paywall/presentation/paywall_screen.dart';
 import '../../quota/domain/quota_status.dart';
 import '../../quota/presentation/quota_notifier.dart';
 import '../../quota/presentation/widgets/credit_info_sheet.dart';
@@ -29,12 +29,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
-  }
-
-  void _openPaywall() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const PaywallScreen()),
-    );
   }
 
   void _openCreateNoteSheet() {
@@ -81,7 +75,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not rename note: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'Could not rename note. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -93,7 +94,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PDF export failed: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'PDF export failed. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -134,7 +142,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not delete note: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'Could not delete note. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -161,6 +176,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: const Text('Library'),
         actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: InkWell(
+              onTap: () => showCreditInfoSheet(context, quota),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: scheme.primary.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.bolt_rounded,
+                      size: 14,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      '${quota.remainingMinutes}/${quota.limitMinutes}',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Sync credits & library',
             icon: const Icon(Icons.refresh_rounded),
@@ -202,53 +255,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SlimQuotaStrip(
-                      quota: quota,
-                      onTapInfo: () => showCreditInfoSheet(context, quota),
-                      onTapUpgrade: _openPaywall,
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (v) =>
+                      ref.read(notesFilterProvider.notifier).setQuery(v),
+                  decoration: InputDecoration(
+                    hintText: 'Search your notes...',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _searchController,
-                      onChanged: (v) =>
-                          ref.read(notesFilterProvider.notifier).setQuery(v),
-                      decoration: InputDecoration(
-                        hintText: 'Search your notes...',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: scheme.outline),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide(color: scheme.outline),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide:
-                              BorderSide(color: scheme.primary, width: 1.5),
-                        ),
-                        suffixIcon: filter.query.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.close_rounded),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  ref
-                                      .read(notesFilterProvider.notifier)
-                                      .setQuery('');
-                                },
-                              )
-                            : null,
-                      ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: scheme.outline),
                     ),
-                  ],
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: scheme.outline),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: scheme.primary, width: 1.5),
+                    ),
+                    suffixIcon: filter.query.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _searchController.clear();
+                              ref
+                                  .read(notesFilterProvider.notifier)
+                                  .setQuery('');
+                            },
+                          )
+                        : null,
+                  ),
                 ),
               ),
             ),
@@ -317,7 +358,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          err.toString(),
+                          friendlyErrorMessage(
+                            err,
+                            fallback: 'Unable to load notes. Please try again.',
+                          ),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
@@ -425,117 +469,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _SlimQuotaStrip extends StatelessWidget {
-  const _SlimQuotaStrip({
-    required this.quota,
-    required this.onTapInfo,
-    required this.onTapUpgrade,
-  });
-
-  final QuotaStatus quota;
-  final VoidCallback onTapInfo;
-  final VoidCallback onTapUpgrade;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isPro = quota.isPro;
-    final isLow = !isPro && quota.remainingMinutes <= 3;
-
-    final accentColor = isPro
-        ? AppTheme.proAmber
-        : isLow
-            ? AppTheme.statusFailed
-            : scheme.primary;
-
-    final progress = quota.limitMinutes > 0
-        ? (quota.remainingMinutes / quota.limitMinutes).clamp(0.0, 1.0)
-        : 0.0;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.cardTheme.color,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Icon(Icons.bolt_rounded, size: 16, color: accentColor),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  '${quota.remainingMinutes} / ${quota.limitMinutes} credits left',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 2),
-              IconButton(
-                tooltip: 'How credits work',
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                icon: Icon(
-                  Icons.info_outline_rounded,
-                  size: 16,
-                  color: scheme.onSurfaceVariant,
-                ),
-                onPressed: onTapInfo,
-              ),
-              const Spacer(),
-              if (!isPro)
-                InkWell(
-                  onTap: onTapUpgrade,
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [
-                          AppTheme.primaryIndigo,
-                          AppTheme.primaryViolet,
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'Upgrade',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              backgroundColor: scheme.outlineVariant,
-              valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-            ),
-          ),
-        ],
       ),
     );
   }

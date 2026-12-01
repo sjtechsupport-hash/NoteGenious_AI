@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../paywall/presentation/paywall_screen.dart';
 import '../../study/presentation/note_detail_screen.dart';
 import '../data/note_creation_service.dart';
@@ -140,7 +141,14 @@ class _AudioRecorderScreenState extends ConsumerState<AudioRecorderScreen> {
       if (!mounted) return;
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to process recording: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Could not process recording. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }

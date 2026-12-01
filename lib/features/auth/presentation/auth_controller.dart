@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/supabase_client_provider.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../notes/presentation/notes_controller.dart';
 import '../../quota/presentation/quota_notifier.dart';
 import '../data/auth_repository.dart';
@@ -20,11 +21,18 @@ class AuthController extends Notifier<AsyncValue<void>> {
 
   Future<void> signInWithGoogle() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
+    try {
       await ref.read(authRepositoryProvider).signInWithGoogle();
       ref.invalidate(quotaNotifierProvider);
       ref.invalidate(notesControllerProvider);
-    });
+      state = const AsyncData(null);
+    } catch (e, st) {
+      if (isUserCancelledError(e)) {
+        state = const AsyncData(null);
+        return;
+      }
+      state = AsyncError(e, st);
+    }
   }
 
   Future<void> signInWithEmail({

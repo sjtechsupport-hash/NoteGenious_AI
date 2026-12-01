@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../quota/data/entitlement_service.dart';
 import '../../quota/domain/quota_status.dart';
 import '../../quota/presentation/quota_notifier.dart';
@@ -103,9 +104,15 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Purchase not completed: $e')),
+      final msg = friendlyErrorMessageOrNull(
+        e,
+        fallback: 'Purchase could not be completed. Please try again.',
       );
+      if (msg != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
     } finally {
       if (mounted) setState(() => _processing = false);
     }
@@ -132,7 +139,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Restore failed: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Restore failed. Please try again.',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _processing = false);

@@ -5,6 +5,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/user_error_message.dart';
 import '../../../paywall/presentation/paywall_screen.dart';
 import '../../../quota/domain/quota_status.dart';
 import '../../../quota/presentation/quota_notifier.dart';
@@ -133,7 +134,10 @@ class _PodcastTabState extends ConsumerState<PodcastTab> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Could not load podcast: $e';
+        _errorMessage = friendlyErrorMessage(
+          e,
+          fallback: 'Could not load podcast. Please try again.',
+        );
       });
     }
   }

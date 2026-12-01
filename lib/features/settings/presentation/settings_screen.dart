@@ -6,6 +6,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/services/supabase_client_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_mode_provider.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../capture/domain/target_language.dart';
 import '../../capture/presentation/target_language_picker.dart';
@@ -49,7 +50,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Subscription sync failed: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Subscription sync failed. Please try again.',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _busyAction = false);
@@ -135,7 +143,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final authState = ref.read(authControllerProvider);
       if (authState.hasError && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Delete failed: ${authState.error}')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                authState.error!,
+                fallback: 'Could not delete account. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     } finally {

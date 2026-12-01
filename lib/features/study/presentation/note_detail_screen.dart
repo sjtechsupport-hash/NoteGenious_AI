@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../capture/data/note_creation_service.dart';
 import '../../capture/domain/target_language.dart';
 import '../../notes/data/notes_repository.dart';
@@ -109,7 +110,14 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not rename note: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'Could not rename note. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -140,7 +148,14 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
       if (mounted) {
         setState(() => _note = prev);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed saving checklist state: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'Failed saving checklist state. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -321,7 +336,14 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
       if (!mounted) return;
       setState(() => _translating = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Translation failed: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Translation failed. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -334,7 +356,14 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PDF export failed: $e')),
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'PDF export failed. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     } finally {
@@ -376,7 +405,14 @@ class _NoteDetailScreenState extends ConsumerState<NoteDetailScreen> {
       if (!mounted) return;
       setState(() => _retrying = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Retry failed: $e')),
+        SnackBar(
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Retry failed. Please try again.',
+            ),
+          ),
+        ),
       );
     }
   }

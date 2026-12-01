@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:note_genius_ai/core/config/app_env.dart';
@@ -10,6 +11,7 @@ import 'package:note_genius_ai/core/services/device_id_service.dart';
 import 'package:note_genius_ai/core/services/supabase_client_provider.dart';
 import 'package:note_genius_ai/core/theme/app_theme.dart';
 import 'package:note_genius_ai/core/theme/theme_mode_provider.dart';
+import 'package:note_genius_ai/core/utils/user_error_message.dart';
 import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
 import 'package:note_genius_ai/features/capture/presentation/home_capture_screen.dart';
 import 'package:note_genius_ai/features/notes/domain/note_model.dart';
@@ -306,7 +308,44 @@ void main() {
     expect(find.text('PDF'), findsOneWidget);
     expect(find.text('Photo'), findsOneWidget);
     expect(find.text('Paste Text'), findsOneWidget);
+    expect(find.text('1 cr'), findsNothing);
+    expect(find.text('2 cr'), findsNothing);
+    expect(find.text('1 cr/m'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  test('friendlyErrorMessage sanitizes raw exceptions and silences Google cancel',
+      () {
+    const canceled = GoogleSignInException(
+      code: GoogleSignInExceptionCode.canceled,
+      description: 'User closed account picker',
+    );
+    expect(friendlyErrorMessageOrNull(canceled), isNull);
+
+    const authFail = GoogleSignInException(
+      code: GoogleSignInExceptionCode.clientConfigurationError,
+      description: 'internal developer error 10',
+    );
+    final authMsg = friendlyErrorMessage(authFail);
+    expect(authMsg, "Sign-in couldn't be completed. Please try again.");
+    expect(authMsg, isNot(contains('GoogleSignInException')));
+    expect(authMsg, isNot(contains('developer error')));
+
+    final netMsg = friendlyErrorMessage(
+      const SocketException('Failed host lookup: api.supabase.co'),
+    );
+    expect(
+      netMsg,
+      'No internet connection. Please check your network and try again.',
+    );
+    expect(netMsg, isNot(contains('SocketException')));
+
+    final genericMsg = friendlyErrorMessage(
+      Exception('internal stack trace 0xdeadbeef'),
+    );
+    expect(genericMsg, 'Something went wrong. Please try again.');
+    expect(genericMsg, isNot(contains('Exception')));
+    expect(genericMsg, isNot(contains('0xdeadbeef')));
   });
 
   testWidgets('showCreditInfoSheet displays exact credit costs',
@@ -335,7 +374,7 @@ void main() {
     expect(find.textContaining('300 credits/month'), findsOneWidget);
   });
 
-  testWidgets('HomeScreen (Library) renders slim quota strip and flagship note card without overflow',
+  testWidgets('HomeScreen (Library) renders compact AppBar credits pill and note card without overflow',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
@@ -357,7 +396,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Library'), findsOneWidget);
-    expect(find.text('15 / 15 credits left'), findsOneWidget);
+    expect(find.text('15/15'), findsOneWidget);
+    expect(find.text('15 / 15 credits left'), findsNothing);
     expect(find.text('Quantum Gravity Preprint'), findsOneWidget);
     expect(find.text('New Note'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -352,41 +352,27 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      '1 cr',
-                                      style:
-                                          theme.textTheme.labelSmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w600,
+                                InkWell(
+                                  onTap: _submitTopic,
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          AppTheme.primaryIndigo,
+                                          AppTheme.primaryViolet,
+                                        ],
                                       ),
+                                      shape: BoxShape.circle,
                                     ),
-                                    const SizedBox(width: 8),
-                                    InkWell(
-                                      onTap: _submitTopic,
-                                      borderRadius: BorderRadius.circular(999),
-                                      child: Container(
-                                        width: 38,
-                                        height: 38,
-                                        decoration: const BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              AppTheme.primaryIndigo,
-                                              AppTheme.primaryViolet,
-                                            ],
-                                          ),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(
-                                          Icons.arrow_upward_rounded,
-                                          color: Colors.white,
-                                          size: 19,
-                                        ),
-                                      ),
+                                    child: const Icon(
+                                      Icons.arrow_upward_rounded,
+                                      color: Colors.white,
+                                      size: 19,
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -411,7 +397,6 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                               accentColor: AppTheme.primaryViolet,
                               title: 'Audio',
                               subtitle: 'Record / upload',
-                              creditTag: '1 cr/m',
                               onTap: _showAudioChoiceSheet,
                             ),
                           ),
@@ -422,7 +407,6 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                               accentColor: const Color(0xFFEF4444),
                               title: 'YouTube',
                               subtitle: 'Video link',
-                              creditTag: '2 cr',
                               onTap: () => CaptureCoordinator.promptYouTubeUrl(
                                 context,
                                 ref,
@@ -440,7 +424,6 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                               accentColor: const Color(0xFF3B82F6),
                               title: 'PDF',
                               subtitle: 'Slides & docs',
-                              creditTag: '2 cr',
                               onTap: () => CaptureCoordinator.pickAndUploadPdf(
                                 context,
                                 ref,
@@ -454,7 +437,6 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                               accentColor: AppTheme.accentTeal,
                               title: 'Photo',
                               subtitle: 'Scan notes',
-                              creditTag: '1 cr',
                               onTap: () =>
                                   CaptureCoordinator.pickAndUploadImage(
                                 context,
@@ -470,7 +452,6 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                         accentColor: AppTheme.proAmber,
                         title: 'Paste Text',
                         subtitle: 'Articles, copied notes & drafts',
-                        creditTag: '1 cr',
                         onTap: () => CaptureCoordinator.promptPasteText(
                           context,
                           ref,
@@ -525,7 +506,6 @@ class _CompactCaptureTile extends StatelessWidget {
     required this.accentColor,
     required this.title,
     required this.subtitle,
-    required this.creditTag,
     required this.onTap,
   });
 
@@ -533,7 +513,6 @@ class _CompactCaptureTile extends StatelessWidget {
   final Color accentColor;
   final String title;
   final String subtitle;
-  final String creditTag;
   final VoidCallback onTap;
 
   @override
@@ -574,21 +553,14 @@ class _CompactCaptureTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        _CreditMicroTag(label: creditTag),
-                      ],
+                    Text(
+                      title,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -617,7 +589,6 @@ class _WideCaptureTile extends StatelessWidget {
     required this.accentColor,
     required this.title,
     required this.subtitle,
-    required this.creditTag,
     required this.onTap,
   });
 
@@ -625,7 +596,6 @@ class _WideCaptureTile extends StatelessWidget {
   final Color accentColor;
   final String title;
   final String subtitle;
-  final String creditTag;
   final VoidCallback onTap;
 
   @override
@@ -664,17 +634,13 @@ class _WideCaptureTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          title,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        _CreditMicroTag(label: creditTag),
-                      ],
+                    Text(
+                      title,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -695,35 +661,6 @@ class _WideCaptureTile extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CreditMicroTag extends StatelessWidget {
-  const _CreditMicroTag({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 9.5,
-          fontWeight: FontWeight.w700,
-          color: scheme.onSurfaceVariant,
         ),
       ),
     );

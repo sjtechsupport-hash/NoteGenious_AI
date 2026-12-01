@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/user_error_message.dart';
 import '../../notes/domain/note_model.dart';
 import '../../paywall/presentation/paywall_screen.dart';
 import '../../study/presentation/note_detail_screen.dart';
@@ -366,7 +367,15 @@ class CaptureCoordinator {
       }
     } catch (e) {
       closeProgress();
-      if (context.mounted) _showError(context, e.toString());
+      if (context.mounted) {
+        _showError(
+          context,
+          friendlyErrorMessage(
+            e,
+            fallback: 'Could not process your note. Please try again.',
+          ),
+        );
+      }
     }
   }
 

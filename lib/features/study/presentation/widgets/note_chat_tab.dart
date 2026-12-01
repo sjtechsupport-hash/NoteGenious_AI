@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/user_error_message.dart';
 import '../../../paywall/presentation/paywall_screen.dart';
 import '../../../quota/presentation/quota_notifier.dart';
 import '../../data/note_chat_service.dart';
@@ -133,7 +134,12 @@ class _NoteChatTabState extends ConsumerState<NoteChatTab> {
       setState(() => _sending = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Chat error: $e'),
+          content: Text(
+            friendlyErrorMessage(
+              e,
+              fallback: 'Could not send message. Please try again.',
+            ),
+          ),
           backgroundColor: AppTheme.statusFailed,
         ),
       );

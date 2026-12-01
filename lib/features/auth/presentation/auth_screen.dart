@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/user_error_message.dart';
 import 'auth_controller.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -150,25 +151,36 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ],
                     ),
                     const SizedBox(height: 32),
-                    if (authState.hasError) ...[
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: scheme.error.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: scheme.error.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Text(
-                          authState.error.toString(),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.error,
-                          ),
-                        ),
+                    if (authState.hasError)
+                      Builder(
+                        builder: (context) {
+                          final msg = friendlyErrorMessageOrNull(
+                            authState.error!,
+                            fallback:
+                                "Sign-in couldn't be completed. Please try again.",
+                          );
+                          if (msg == null) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: scheme.error.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: scheme.error.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Text(
+                                msg,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.error,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                      const SizedBox(height: 16),
-                    ],
                     SizedBox(
                       height: 54,
                       child: FilledButton(
