@@ -3,6 +3,7 @@
 // Transcribes audio and synthesizes structured study materials using Gemini 2.5 Flash
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import {
   GeminiError,
   GeminiQuotaError,
@@ -376,6 +377,19 @@ Deno.serve(async (req: Request) => {
     }
     return jsonResponse({ error: "Unauthorized: Invalid or expired token" }, 401);
   }
+
+  const rateLimitClient = createClient(supabaseUrl, supabaseServiceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const rateLimitResp = await enforceRateLimit(
+    rateLimitClient,
+    user.id,
+    "process-note",
+    10,
+    60,
+    buildCorsHeaders(req),
+  );
+  if (rateLimitResp) return rateLimitResp;
 
   // 2. Parse request parameters
   let noteId = "";

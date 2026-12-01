@@ -87,10 +87,18 @@ String friendlyErrorMessage(
     return 'NoteGenius Pro required for this feature.';
   }
 
-  if (lower.contains('retry_after') ||
+  if (lower.contains('translation_limit_reached')) {
+    return 'Free plan allows up to 3 languages per note. Upgrade to Pro for unlimited translations.';
+  }
+
+  if (lower.contains('rate_limited') ||
       lower.contains('rate limit') ||
       lower.contains('too many requests') ||
-      lower.contains('server is busy')) {
+      lower.contains('429')) {
+    return "You're moving fast! Please wait a few seconds and try again.";
+  }
+
+  if (lower.contains('retry_after') || lower.contains('server is busy')) {
     return 'Server is busy. Please try again in a moment.';
   }
 

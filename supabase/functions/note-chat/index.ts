@@ -3,6 +3,7 @@
 // Semantic grounded conversational Q&A over NoteGenius AI notes
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import {
   chunkNote,
   generateEmbedding,
@@ -173,6 +174,19 @@ Deno.serve(async (req: Request) => {
     }
     const userId = userData.user.id;
 
+    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const rateLimitResp = await enforceRateLimit(
+      adminClient,
+      userId,
+      "note-chat",
+      20,
+      60,
+      buildCorsHeaders(req),
+    );
+    if (rateLimitResp) return rateLimitResp;
+
     // Fetch Note
     const { data: note, error: noteError } = await supabase
       .from("notes")
@@ -197,10 +211,6 @@ Deno.serve(async (req: Request) => {
     }
 
     // Enforce atomic server-side device/billing-cycle AI minute quota (1 minute per chat call) before calling Gemini
-    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
     const { data: quotaData, error: quotaError } = await adminClient.rpc(
       "consume_ai_quota",
       {

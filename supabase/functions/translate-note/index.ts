@@ -3,6 +3,7 @@
 // Multilingual translation pipeline for NoteGenius AI study notes
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { isValidLanguageCode, normalizeLanguageCode } from "./languages.ts";
 import { translateNoteWithGemini } from "./gemini.ts";
 
@@ -144,6 +145,19 @@ Deno.serve(async (req: Request) => {
     }
     const userId = userData.user.id;
 
+    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const rateLimitResp = await enforceRateLimit(
+      adminClient,
+      userId,
+      "translate-note",
+      12,
+      60,
+      buildCorsHeaders(req),
+    );
+    if (rateLimitResp) return rateLimitResp;
+
     // Fetch Note
     const { data: note, error: noteError } = await supabase
       .from("notes")
@@ -164,10 +178,6 @@ Deno.serve(async (req: Request) => {
       (note.translations as Record<string, unknown>) || {};
 
     // Zero-credit translation: lightweight anti-abuse guard (max 3 unique languages per note on Free tier; unlimited on Pro)
-    const adminClient = createClient(supabaseUrl, supabaseServiceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
     const { data: profile } = await adminClient
       .from("profiles")
       .select("plan, subscription_tier")

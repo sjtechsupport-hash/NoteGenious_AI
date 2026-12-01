@@ -2,6 +2,7 @@
 // Generates & caches a 2-3 minute AI Revision Podcast for Pro users.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.1";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { preparePromptNoteContext, sanitizeScriptForTts } from "./sanitize.ts";
 
 export const ALLOWED_ORIGINS = [
@@ -316,6 +317,17 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "Invalid user session" }, 401, req);
     }
 
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+    const rateLimitResp = await enforceRateLimit(
+      supabaseAdmin,
+      user.id,
+      "generate-podcast",
+      5,
+      60,
+      buildCorsHeaders(req),
+    );
+    if (rateLimitResp) return rateLimitResp;
+
     let body: Record<string, unknown>;
     try {
       const rawBody = await req.text();
@@ -339,8 +351,6 @@ Deno.serve(async (req: Request) => {
     if (!noteId) {
       return jsonResponse({ error: "note_id is required" }, 400, req);
     }
-
-    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
     // 1. Pro subscription check
     const { data: profile } = await supabaseAdmin

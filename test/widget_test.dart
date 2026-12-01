@@ -351,6 +351,14 @@ void main() {
     expect(genericMsg, 'Something went wrong. Please try again.');
     expect(genericMsg, isNot(contains('Exception')));
     expect(genericMsg, isNot(contains('0xdeadbeef')));
+
+    final rateLimitMsg = friendlyErrorMessage(
+      Exception('HTTP 429 rate_limited'),
+    );
+    expect(
+      rateLimitMsg,
+      "You're moving fast! Please wait a few seconds and try again.",
+    );
   });
 
   testWidgets('showCreditInfoSheet displays exact credit costs',
