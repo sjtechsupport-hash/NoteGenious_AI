@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -8,12 +10,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:note_genius_ai/core/config/app_env.dart';
 import 'package:note_genius_ai/core/constants/app_constants.dart';
 import 'package:note_genius_ai/core/services/device_id_service.dart';
+import 'package:note_genius_ai/core/services/secure_local_storage.dart';
 import 'package:note_genius_ai/core/services/supabase_client_provider.dart';
 import 'package:note_genius_ai/core/theme/app_theme.dart';
 import 'package:note_genius_ai/core/theme/theme_mode_provider.dart';
+import 'package:note_genius_ai/core/utils/safe_url_launcher.dart';
 import 'package:note_genius_ai/core/utils/user_error_message.dart';
 import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
 import 'package:note_genius_ai/features/capture/presentation/home_capture_screen.dart';
+import 'package:note_genius_ai/features/notes/data/notes_repository.dart';
 import 'package:note_genius_ai/features/notes/domain/note_model.dart';
 import 'package:note_genius_ai/features/notes/presentation/home_screen.dart';
 import 'package:note_genius_ai/features/notes/presentation/notes_controller.dart';
@@ -402,6 +407,109 @@ void main() {
     expect(find.text('New Note'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  test('parseSafeHttpsUri allows only https URLs with host and blocks unsafe schemes',
+      () {
+    expect(
+      parseSafeHttpsUri('https://www.youtube.com/watch?v=123')?.toString(),
+      'https://www.youtube.com/watch?v=123',
+    );
+    expect(parseSafeHttpsUri('http://example.com'), isNull);
+    expect(parseSafeHttpsUri('javascript:alert(1)'), isNull);
+    expect(parseSafeHttpsUri('file:///etc/passwd'), isNull);
+    expect(parseSafeHttpsUri('intent://scan/#Intent'), isNull);
+    expect(parseSafeHttpsUri(''), isNull);
+    expect(parseSafeHttpsUri(null), isNull);
+  });
+
+  test('SecureLocalStorage recovers safely from keystore decryption exceptions',
+      () async {
+    final storage = SecureLocalStorage(
+      storage: _FailingSecureStorage(),
+      persistKey: 'test_session_key',
+    );
+    expect(await storage.hasAccessToken(), isFalse);
+    expect(await storage.accessToken(), isNull);
+    await storage.persistSession('{"access_token":"abc"}');
+    await storage.removePersistedSession();
+  });
+
+  test('NotesRepository enforces bounded pageSize and Hive cache cap', () async {
+    expect(NotesRepository.defaultPageSize, 50);
+    expect(NotesRepository.maxCachedNotes, 50);
+
+    final tempDir = await Directory.systemTemp.createTemp('ng_notes_cap_');
+    try {
+      Hive.init(tempDir.path);
+      final box = await Hive.openBox<dynamic>(AppConstants.notesBoxName);
+      final repo = NotesRepository(
+        supabase: SupabaseClient(
+          'https://example.supabase.co',
+          'anon-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+      );
+      final many = List.generate(
+        75,
+        (i) => NoteModel.fromJson({
+          'id': 'n-$i',
+          'user_id': 'u-1',
+          'title': 'Note $i',
+          'raw_transcript': '',
+          'original_language_code': 'en',
+          'target_language': 'English',
+          'source_type': 'text',
+          'status': 'ready',
+        }),
+      );
+      await repo.writeCachedNotes(many);
+      final cached = repo.readCachedNotes();
+      expect(cached.length, 50);
+      await box.close();
+    } finally {
+      await tempDir.delete(recursive: true);
+    }
+  });
+}
+
+class _FailingSecureStorage extends FlutterSecureStorage {
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    throw PlatformException(code: 'DECRYPT_ERR', message: 'BadPaddingException');
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    throw PlatformException(code: 'ENCRYPT_ERR', message: 'Keystore failure');
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {}
 }
 
 class _StaticQuotaNotifier extends QuotaNotifier {

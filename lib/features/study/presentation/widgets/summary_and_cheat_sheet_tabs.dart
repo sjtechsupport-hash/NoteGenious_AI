@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/utils/safe_url_launcher.dart';
 import '../../../notes/domain/note_model.dart';
 import '../../domain/study_models.dart';
 import 'visual_elements_section.dart';
@@ -331,13 +331,11 @@ class TranscriptTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (note.sourceUrl != null && note.sourceUrl!.isNotEmpty) ...[
+                if (note.sourceUrl != null &&
+                    parseSafeHttpsUri(note.sourceUrl) != null) ...[
                   const SizedBox(height: 8),
                   InkWell(
-                    onTap: () => launchUrl(
-                      Uri.parse(note.sourceUrl!),
-                      mode: LaunchMode.externalApplication,
-                    ),
+                    onTap: () => launchSafeHttpsUrl(note.sourceUrl),
                     child: Text(
                       'URL: ${note.sourceUrl!}',
                       style: theme.textTheme.bodySmall?.copyWith(

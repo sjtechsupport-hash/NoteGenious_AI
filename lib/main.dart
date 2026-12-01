@@ -1,10 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/app_env.dart';
 import 'core/services/hive_cache_service.dart';
+import 'core/services/secure_local_storage.dart';
 import 'core/services/supabase_client_provider.dart';
 
 Future<void> main() async {
@@ -16,6 +18,9 @@ Future<void> main() async {
     await Supabase.initialize(
       url: env.supabaseUrl,
       publishableKey: env.supabaseAnonKey,
+      authOptions: FlutterAuthClientOptions(
+        localStorage: SecureLocalStorage(),
+      ),
     );
 
     runApp(
@@ -27,6 +32,13 @@ Future<void> main() async {
       ),
     );
   } catch (e) {
-    runApp(StartupErrorApp(message: e.toString()));
+    if (kDebugMode) {
+      debugPrint('[Startup] Initialization failed: $e');
+    }
+    runApp(
+      const StartupErrorApp(
+        message: 'Unable to start NoteGenius AI. Please restart the app.',
+      ),
+    );
   }
 }

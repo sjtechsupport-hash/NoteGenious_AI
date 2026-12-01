@@ -35,36 +35,6 @@ class AuthController extends Notifier<AsyncValue<void>> {
     }
   }
 
-  Future<void> signInWithEmail({
-    required String email,
-    required String password,
-  }) async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      await ref.read(authRepositoryProvider).signInWithEmail(
-            email: email,
-            password: password,
-          );
-      ref.invalidate(quotaNotifierProvider);
-      ref.invalidate(notesControllerProvider);
-    });
-  }
-
-  Future<void> signUpWithEmail({
-    required String email,
-    required String password,
-  }) async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() async {
-      await ref.read(authRepositoryProvider).signUpWithEmail(
-            email: email,
-            password: password,
-          );
-      ref.invalidate(quotaNotifierProvider);
-      ref.invalidate(notesControllerProvider);
-    });
-  }
-
   Future<void> signOut() async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {

@@ -167,6 +167,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final quotaAsync = ref.watch(quotaNotifierProvider);
     final filter = ref.watch(notesFilterProvider);
     final notesAsync = ref.watch(filteredNotesProvider);
+    final pagination = ref.watch(notesPaginationProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -438,9 +439,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 return SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
                   sliver: SliverList.separated(
-                    itemCount: notes.length,
+                    itemCount: notes.length + (pagination.hasMore ? 1 : 0),
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
+                      if (index >= notes.length) {
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: pagination.isLoadingMore
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                    ),
+                                  )
+                                : OutlinedButton(
+                                    onPressed: () => ref
+                                        .read(notesControllerProvider.notifier)
+                                        .loadMore(),
+                                    child: const Text('Load more notes'),
+                                  ),
+                          ),
+                        );
+                      }
                       final note = notes[index];
                       return _NoteCard(
                         note: note,

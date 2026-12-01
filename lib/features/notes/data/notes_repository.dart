@@ -11,6 +11,9 @@ import '../domain/note_model.dart';
 class NotesRepository {
   NotesRepository({required this.supabase});
 
+  static const int defaultPageSize = 50;
+  static const int maxCachedNotes = 50;
+
   final SupabaseClient supabase;
 
   /// Reads cached notes sorted newest-first from Hive `notes_box`.
@@ -32,32 +35,43 @@ class NotesRepository {
 
   Future<void> writeCachedNotes(List<NoteModel> notes) async {
     try {
+      final bounded = notes.take(maxCachedNotes).toList();
       await HiveCacheService.notesBox.put(
         AppConstants.cachedNotesListKey,
-        notes.map((n) => n.toJson()).toList(),
+        bounded.map((n) => n.toJson()).toList(),
       );
     } catch (e) {
       debugPrint('[NotesRepository] Failed writing cached notes: $e');
     }
   }
 
-  /// Fetches user's notes ordered by `created_at DESC` and updates offline cache.
-  Future<List<NoteModel>> fetchNotes() async {
+  /// Fetches a bounded page of user notes ordered by `created_at DESC` and
+  /// updates the offline cache when loading the first page (`offset == 0`).
+  Future<List<NoteModel>> fetchNotes({
+    int offset = 0,
+    int limit = defaultPageSize,
+  }) async {
     final user = supabase.auth.currentUser;
     if (user == null) return const [];
+
+    final safeOffset = offset < 0 ? 0 : offset;
+    final safeLimit = limit <= 0 ? defaultPageSize : limit;
 
     final rows = await supabase
         .from('notes')
         .select()
         .eq('user_id', user.id)
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .range(safeOffset, safeOffset + safeLimit - 1);
 
     final notes = (rows as List<dynamic>)
         .whereType<Map>()
         .map((e) => NoteModel.fromJson(Map<String, dynamic>.from(e)))
         .toList();
 
-    await writeCachedNotes(notes);
+    if (safeOffset == 0) {
+      await writeCachedNotes(notes);
+    }
     return notes;
   }
 

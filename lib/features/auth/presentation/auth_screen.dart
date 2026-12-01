@@ -1,10 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/safe_url_launcher.dart';
 import '../../../core/utils/user_error_message.dart';
 import 'auth_controller.dart';
 
@@ -36,10 +36,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _openUrl(String rawUrl) async {
-    await launchUrl(
-      Uri.parse(rawUrl),
-      mode: LaunchMode.externalApplication,
-    );
+    await launchSafeHttpsUrl(rawUrl);
   }
 
   @override

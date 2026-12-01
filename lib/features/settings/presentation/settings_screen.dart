@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/supabase_client_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_mode_provider.dart';
+import '../../../core/utils/safe_url_launcher.dart';
 import '../../../core/utils/user_error_message.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../capture/domain/target_language.dart';
@@ -27,10 +27,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busyAction = false;
 
   Future<void> _openUrl(String rawUrl) async {
-    await launchUrl(
-      Uri.parse(rawUrl),
-      mode: LaunchMode.externalApplication,
-    );
+    await launchSafeHttpsUrl(rawUrl);
   }
 
   Future<void> _syncAndRestore() async {

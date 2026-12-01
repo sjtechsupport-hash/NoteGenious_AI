@@ -65,36 +65,6 @@ class AuthRepository {
     return response;
   }
 
-  Future<AuthResponse> signInWithEmail({
-    required String email,
-    required String password,
-  }) async {
-    final response = await supabase.auth.signInWithPassword(
-      email: email.trim(),
-      password: password,
-    );
-    final user = response.user;
-    if (user != null) {
-      await entitlementService.configureRevenueCatIfNeeded(userId: user.id);
-    }
-    return response;
-  }
-
-  Future<AuthResponse> signUpWithEmail({
-    required String email,
-    required String password,
-  }) async {
-    final response = await supabase.auth.signUp(
-      email: email.trim(),
-      password: password,
-    );
-    final user = response.user;
-    if (user != null) {
-      await entitlementService.configureRevenueCatIfNeeded(userId: user.id);
-    }
-    return response;
-  }
-
   Future<void> signOut() async {
     await HiveCacheService.clearUserData();
     await entitlementService.logOutRevenueCat();

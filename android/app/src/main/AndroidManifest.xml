@@ -10,6 +10,8 @@
         android:label="NoteGenius AI"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
