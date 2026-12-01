@@ -79,16 +79,20 @@ class _VisualElementCard extends StatelessWidget {
           .replaceAll(RegExp(r'^\$\$|\$\$$'), '')
           .replaceAll(RegExp(r'^\$|\$$'), '')
           .trim();
+      final theme = Theme.of(context);
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Math.tex(
           cleanLatex,
-          textStyle: Theme.of(context).textTheme.titleMedium,
+          textStyle: theme.textTheme.titleMedium?.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
           onErrorFallback: (_) => SelectableText(
             payload,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontFamily: 'monospace',
-                ),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontFamily: 'monospace',
+              color: theme.colorScheme.onSurface,
+            ),
           ),
         ),
       );
@@ -113,14 +117,24 @@ class _VisualElementCard extends StatelessWidget {
           ),
         );
       }
-      return SelectableText(payload);
+      return SelectableText(
+        payload,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+      );
     }
 
     if (type == 'graph') {
       return _GraphCardContent(payload: payload);
     }
 
-    return SelectableText(payload);
+    return SelectableText(
+      payload,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+    );
   }
 }
 

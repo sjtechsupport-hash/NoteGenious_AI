@@ -11,13 +11,16 @@ import 'package:note_genius_ai/core/services/supabase_client_provider.dart';
 import 'package:note_genius_ai/core/theme/app_theme.dart';
 import 'package:note_genius_ai/core/theme/theme_mode_provider.dart';
 import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
+import 'package:note_genius_ai/features/capture/presentation/home_capture_screen.dart';
 import 'package:note_genius_ai/features/notes/domain/note_model.dart';
+import 'package:note_genius_ai/features/notes/presentation/notes_controller.dart';
 import 'package:note_genius_ai/features/paywall/presentation/paywall_screen.dart';
 import 'package:note_genius_ai/features/quota/domain/quota_status.dart';
 import 'package:note_genius_ai/features/quota/presentation/quota_notifier.dart';
 import 'package:note_genius_ai/features/quota/presentation/widgets/credits_pill_bar.dart';
 import 'package:note_genius_ai/features/settings/presentation/settings_screen.dart';
 import 'package:note_genius_ai/features/study/presentation/widgets/flashcards_tab.dart';
+import 'package:note_genius_ai/features/study/presentation/widgets/summary_and_cheat_sheet_tabs.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:note_genius_ai/features/quota/data/entitlement_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -84,6 +87,10 @@ void main() {
     expect(find.text('Pro Annual'), findsOneWidget);
     expect(find.text('Pro Monthly'), findsOneWidget);
     expect(find.text('Start Annual Pro'), findsOneWidget);
+    expect(
+      find.textContaining('Annual Pro: ₹1,999 billed yearly'),
+      findsOneWidget,
+    );
 
     await tester.ensureVisible(find.text('Pro Monthly'));
     await tester.pumpAndSettle();
@@ -91,6 +98,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Start Monthly Pro'), findsOneWidget);
+    expect(
+      find.textContaining('Monthly Pro: ₹249 billed every month'),
+      findsOneWidget,
+    );
   });
 
   test('themeModeProvider persists system, light, and dark in Hive settings_box',
@@ -235,9 +246,71 @@ void main() {
     expect(find.text('15 / 15 credits left'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Dark mode MarkdownStyleSheet uses readable light blockquote text',
+      (WidgetTester tester) async {
+    late Color blockquoteColor;
+    late Color onSurfaceColor;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme(),
+        home: Builder(
+          builder: (context) {
+            final style = buildNoteMarkdownStyle(context);
+            blockquoteColor = style.blockquote!.color!;
+            onSurfaceColor = Theme.of(context).colorScheme.onSurface;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    expect(blockquoteColor, onSurfaceColor);
+    expect(blockquoteColor.computeLuminance(), greaterThan(0.5));
+  });
+
+  testWidgets('HomeCaptureScreen renders integrated composer and all 5 Bento cards without overflow',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          quotaNotifierProvider.overrideWith(_StaticQuotaNotifier.new),
+          notesControllerProvider.overrideWith(_EmptyNotesController.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme(),
+          home: const HomeCaptureScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('NoteGenius AI'), findsOneWidget);
+    expect(
+      find.text('Ask about any topic to generate study notes...'),
+      findsOneWidget,
+    );
+    expect(find.text('Audio'), findsOneWidget);
+    expect(find.text('YouTube'), findsOneWidget);
+    expect(find.text('PDF'), findsOneWidget);
+    expect(find.text('Photo'), findsOneWidget);
+    expect(find.text('Paste Text'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _StaticQuotaNotifier extends QuotaNotifier {
   @override
   Future<QuotaStatus> build() async => QuotaStatus.defaultFree();
+}
+
+class _EmptyNotesController extends NotesController {
+  @override
+  Future<List<NoteModel>> build() async => const [];
 }

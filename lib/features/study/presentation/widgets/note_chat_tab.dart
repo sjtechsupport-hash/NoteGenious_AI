@@ -7,6 +7,7 @@ import '../../../paywall/presentation/paywall_screen.dart';
 import '../../../quota/presentation/quota_notifier.dart';
 import '../../data/note_chat_service.dart';
 import '../../domain/study_models.dart';
+import 'summary_and_cheat_sheet_tabs.dart';
 
 class NoteChatTab extends ConsumerStatefulWidget {
   const NoteChatTab({
@@ -265,6 +266,7 @@ class _NoteChatTabState extends ConsumerState<NoteChatTab> {
                                 MarkdownBody(
                                   data: msg.content,
                                   selectable: true,
+                                  styleSheet: buildNoteMarkdownStyle(context),
                                 ),
                               if (!isUser && msg.sources.isNotEmpty) ...[
                                 const SizedBox(height: 8),

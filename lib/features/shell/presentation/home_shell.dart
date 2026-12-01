@@ -36,10 +36,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: const [
-          HomeCaptureScreen(),
-          HomeScreen(),
-          SettingsScreen(),
+        children: [
+          HomeCaptureScreen(
+            onViewLibrary: () => setState(() => _currentIndex = 1),
+          ),
+          const HomeScreen(),
+          const SettingsScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(

@@ -58,7 +58,7 @@ class _SummaryTabState extends State<SummaryTab> {
               child: MarkdownBody(
                 data: view.summaryMarkdown,
                 selectable: true,
-                styleSheet: _markdownStyle(context),
+                styleSheet: buildNoteMarkdownStyle(context),
               ),
             ),
           ),
@@ -286,7 +286,7 @@ class CheatSheetTab extends StatelessWidget {
               child: MarkdownBody(
                 data: sheet,
                 selectable: true,
-                styleSheet: _markdownStyle(context),
+                styleSheet: buildNoteMarkdownStyle(context),
               ),
             ),
           ),
@@ -395,38 +395,75 @@ class TranscriptTab extends StatelessWidget {
   }
 }
 
-MarkdownStyleSheet _markdownStyle(BuildContext context) {
+MarkdownStyleSheet buildNoteMarkdownStyle(BuildContext context) {
   final theme = Theme.of(context);
   final scheme = theme.colorScheme;
+  final isDark = theme.brightness == Brightness.dark;
+  final headingAccent = isDark ? const Color(0xFFA5B4FC) : scheme.primary;
+  final codeBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+  final codeFg = isDark ? const Color(0xFFE2E8F0) : const Color(0xFF0F172A);
+
   return MarkdownStyleSheet(
     h1: theme.textTheme.titleLarge?.copyWith(
-      color: scheme.primary,
+      color: headingAccent,
       fontWeight: FontWeight.w700,
     ),
     h2: theme.textTheme.titleMedium?.copyWith(
-      color: scheme.primary,
+      color: headingAccent,
       fontWeight: FontWeight.w700,
     ),
-    h3: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    h3: theme.textTheme.titleSmall?.copyWith(
+      color: scheme.onSurface,
+      fontWeight: FontWeight.w700,
+    ),
+    h4: theme.textTheme.titleSmall?.copyWith(
+      color: scheme.onSurface,
+      fontWeight: FontWeight.w600,
+    ),
     p: theme.textTheme.bodyMedium?.copyWith(
       color: scheme.onSurface,
       height: 1.55,
     ),
-    listBullet: theme.textTheme.bodyMedium?.copyWith(color: scheme.primary),
+    em: theme.textTheme.bodyMedium?.copyWith(
+      color: scheme.onSurface,
+      fontStyle: FontStyle.italic,
+      height: 1.55,
+    ),
     strong: theme.textTheme.bodyMedium?.copyWith(
       color: scheme.onSurface,
       fontWeight: FontWeight.w700,
     ),
-    code: theme.textTheme.bodySmall?.copyWith(
-      fontFamily: 'monospace',
+    listBullet: theme.textTheme.bodyMedium?.copyWith(color: headingAccent),
+    tableHead: theme.textTheme.bodyMedium?.copyWith(
       color: scheme.onSurface,
-      backgroundColor: scheme.surfaceContainerHighest,
+      fontWeight: FontWeight.w700,
+    ),
+    tableBody: theme.textTheme.bodyMedium?.copyWith(
+      color: scheme.onSurface,
+    ),
+    blockquote: theme.textTheme.bodyMedium?.copyWith(
+      color: scheme.onSurface,
+      fontSize: 14.5,
+      height: 1.5,
     ),
     blockquotePadding: const EdgeInsets.all(12),
     blockquoteDecoration: BoxDecoration(
-      color: scheme.primaryContainer.withValues(alpha: 0.45),
+      color: isDark
+          ? scheme.primary.withValues(alpha: 0.16)
+          : scheme.primaryContainer.withValues(alpha: 0.45),
       borderRadius: BorderRadius.circular(10),
       border: Border(left: BorderSide(color: scheme.primary, width: 4)),
+    ),
+    code: theme.textTheme.bodySmall?.copyWith(
+      fontFamily: 'monospace',
+      color: codeFg,
+      backgroundColor: codeBg,
+    ),
+    codeblockPadding: const EdgeInsets.all(12),
+    codeblockDecoration: BoxDecoration(
+      color: codeBg,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: scheme.outline),
     ),
   );
 }

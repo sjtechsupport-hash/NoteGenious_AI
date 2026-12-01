@@ -52,15 +52,32 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
+  /// Maps distinct Annual and Monthly packages cleanly so they never collapse
+  /// to the same store product.
   List<Package> _sortedPackages() {
     final raw =
         (_offerings?.current?.availablePackages ?? const <Package>[]).toList();
-    raw.sort((a, b) {
-      final aAnnual = a.packageType == PackageType.annual ? 0 : 1;
-      final bAnnual = b.packageType == PackageType.annual ? 0 : 1;
-      return aAnnual.compareTo(bAnnual);
-    });
-    return raw;
+    if (raw.isEmpty) return const [];
+
+    Package? annual;
+    Package? monthly;
+    final others = <Package>[];
+
+    for (final pkg in raw) {
+      if (pkg.packageType == PackageType.annual && annual == null) {
+        annual = pkg;
+      } else if (pkg.packageType == PackageType.monthly && monthly == null) {
+        monthly = pkg;
+      } else {
+        others.add(pkg);
+      }
+    }
+
+    return [
+      ?annual,
+      ?monthly,
+      ...others,
+    ];
   }
 
   Future<void> _purchasePackage(Package package) async {
@@ -120,14 +137,33 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
-  String _ctaLabel(List<Package> packages) {
+  bool _isMonthlySelected(List<Package> packages) {
     if (packages.isNotEmpty) {
       final pkg = packages[_selectedIndex.clamp(0, packages.length - 1)];
-      return pkg.packageType == PackageType.monthly
-          ? 'Start Monthly Pro'
-          : 'Start Annual Pro';
+      return pkg.packageType == PackageType.monthly;
     }
-    return _selectedIndex == 1 ? 'Start Monthly Pro' : 'Start Annual Pro';
+    return _selectedIndex == _PlanKind.monthly.index;
+  }
+
+  String _ctaLabel(List<Package> packages) {
+    return _isMonthlySelected(packages)
+        ? 'Start Monthly Pro'
+        : 'Start Annual Pro';
+  }
+
+  String _selectedPlanSummary(List<Package> packages) {
+    if (packages.isNotEmpty) {
+      final pkg = packages[_selectedIndex.clamp(0, packages.length - 1)];
+      final price = pkg.storeProduct.priceString;
+      if (pkg.packageType == PackageType.monthly) {
+        return 'Monthly Pro: $price billed every month — No yearly commitment';
+      }
+      return 'Annual Pro: $price billed yearly — Best value (Save 33%)';
+    }
+    if (_selectedIndex == _PlanKind.monthly.index) {
+      return 'Monthly Pro: ₹249 billed every month — No yearly commitment';
+    }
+    return 'Annual Pro: ₹1,999 billed yearly (~₹167/mo) — Save ₹989 vs monthly';
   }
 
   void _onPrimaryCtaPressed(List<Package> packages) {
@@ -241,11 +277,13 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                 : packages[i].storeProduct.title,
                         price: packages[i].storeProduct.priceString,
                         subtitle: packages[i].packageType == PackageType.annual
-                            ? 'Best value • Billed yearly'
-                            : 'Flexible monthly billing',
+                            ? 'Billed yearly • Best value'
+                            : 'Flexible monthly billing • Cancel anytime',
                         badgeText: packages[i].packageType == PackageType.annual
                             ? 'BEST VALUE • SAVE 33%'
-                            : null,
+                            : 'FLEXIBLE',
+                        isHighlightBadge:
+                            packages[i].packageType == PackageType.annual,
                         selected: i == _selectedIndex,
                         isDark: isDark,
                         onTap: () => setState(() => _selectedIndex = i),
@@ -254,8 +292,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     _PlanOptionCard(
                       title: 'Pro Annual',
                       price: '₹1,999/year',
-                      subtitle: '~₹167/mo • Billed yearly',
+                      subtitle: '~₹167/mo • Save ₹989/year (33% off)',
                       badgeText: 'BEST VALUE • SAVE 33%',
+                      isHighlightBadge: true,
                       selected: _selectedIndex == _PlanKind.annual.index,
                       isDark: isDark,
                       onTap: () => setState(
@@ -265,8 +304,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     _PlanOptionCard(
                       title: 'Pro Monthly',
                       price: '₹249/month',
-                      subtitle: 'Flexible monthly billing',
-                      badgeText: null,
+                      subtitle: 'Flexible monthly billing • Cancel anytime',
+                      badgeText: 'FLEXIBLE',
+                      isHighlightBadge: false,
                       selected: _selectedIndex == _PlanKind.monthly.index,
                       isDark: isDark,
                       onTap: () => setState(
@@ -295,9 +335,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Preview pricing • Play billing activating soon',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              'Preview pricing shown • Play Billing pending',
+                              softWrap: true,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -322,6 +361,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             ),
           ),
           _StickyPaywallFooter(
+            summaryText: _selectedPlanSummary(packages),
             ctaLabel: _ctaLabel(packages),
             processing: _processing,
             loadingOfferings: _loadingOfferings,
@@ -336,6 +376,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
 class _StickyPaywallFooter extends StatelessWidget {
   const _StickyPaywallFooter({
+    required this.summaryText,
     required this.ctaLabel,
     required this.processing,
     required this.loadingOfferings,
@@ -343,6 +384,7 @@ class _StickyPaywallFooter extends StatelessWidget {
     required this.onRestorePressed,
   });
 
+  final String summaryText;
   final String ctaLabel;
   final bool processing;
   final bool loadingOfferings;
@@ -364,11 +406,20 @@ class _StickyPaywallFooter extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(
+                summaryText,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
@@ -442,12 +493,13 @@ class _StickyPaywallFooter extends StatelessWidget {
                 ],
               ),
               Text(
-                'Auto-renews unless cancelled 24h before period ends • Cancel in Play Store',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                'Auto-renews unless cancelled 24h before renewal • Manage anytime in Google Play',
+                maxLines: 2,
+                softWrap: true,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: scheme.onSurfaceVariant,
+                  height: 1.3,
                 ),
               ),
             ],
@@ -464,6 +516,7 @@ class _PlanOptionCard extends StatelessWidget {
     required this.price,
     required this.subtitle,
     required this.badgeText,
+    required this.isHighlightBadge,
     required this.selected,
     required this.isDark,
     required this.onTap,
@@ -473,6 +526,7 @@ class _PlanOptionCard extends StatelessWidget {
   final String price;
   final String subtitle;
   final String? badgeText;
+  final bool isHighlightBadge;
   final bool selected;
   final bool isDark;
   final VoidCallback onTap;
@@ -509,7 +563,10 @@ class _PlanOptionCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (badgeText != null) ...[
-                      _BestValueBadge(label: badgeText!),
+                      _PlanBadge(
+                        label: badgeText!,
+                        highlighted: isHighlightBadge,
+                      ),
                       const SizedBox(height: 6),
                     ],
                     Text(
@@ -574,27 +631,35 @@ class _BenefitsCard extends StatelessWidget {
   }
 }
 
-class _BestValueBadge extends StatelessWidget {
-  const _BestValueBadge({required this.label});
+class _PlanBadge extends StatelessWidget {
+  const _PlanBadge({
+    required this.label,
+    required this.highlighted,
+  });
 
   final String label;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryIndigo, AppTheme.accentTeal],
-        ),
+        gradient: highlighted
+            ? const LinearGradient(
+                colors: [AppTheme.primaryIndigo, AppTheme.accentTeal],
+              )
+            : null,
+        color: highlighted ? null : scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
         maxLines: 1,
         softWrap: false,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: highlighted ? Colors.white : scheme.onSurfaceVariant,
           fontSize: 10.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.4,
