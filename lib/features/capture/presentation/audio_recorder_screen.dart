@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../notes/presentation/note_detail_placeholder_screen.dart';
 import '../../paywall/presentation/paywall_screen.dart';
+import '../../study/presentation/note_detail_screen.dart';
 import '../data/note_creation_service.dart';
 import '../domain/capture_validation.dart';
 import '../domain/target_language.dart';
@@ -122,8 +122,7 @@ class _AudioRecorderScreenState extends ConsumerState<AudioRecorderScreen> {
       } else {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
-            builder: (_) =>
-                NoteDetailPlaceholderScreen(note: creationResult.note),
+            builder: (_) => NoteDetailScreen(note: creationResult.note),
           ),
         );
       }

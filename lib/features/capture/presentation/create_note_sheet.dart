@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../notes/domain/note_model.dart';
-import '../../notes/presentation/note_detail_placeholder_screen.dart';
 import '../../paywall/presentation/paywall_screen.dart';
+import '../../study/presentation/note_detail_screen.dart';
 import '../data/note_creation_service.dart';
 import '../domain/capture_validation.dart';
 import '../domain/target_language.dart';
@@ -331,7 +331,7 @@ class CaptureCoordinator {
       } else {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => NoteDetailPlaceholderScreen(note: result.note),
+            builder: (_) => NoteDetailScreen(note: result.note),
           ),
         );
       }

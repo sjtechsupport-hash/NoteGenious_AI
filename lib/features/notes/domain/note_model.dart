@@ -404,6 +404,40 @@ class NoteModel {
         'audio_path': audioPath,
         'error_message': errorMessage,
       };
+
+  NoteModel copyWith({
+    String? title,
+    List<ActionItemModel>? actionItems,
+    Map<String, TranslationBundleModel>? translations,
+    NoteStatus? status,
+    String? errorMessage,
+  }) {
+    return NoteModel(
+      id: id,
+      userId: userId,
+      title: title ?? this.title,
+      rawTranscript: rawTranscript,
+      originalLanguageCode: originalLanguageCode,
+      targetLanguage: targetLanguage,
+      summaryMarkdown: summaryMarkdown,
+      keyTakeaways: keyTakeaways,
+      actionItems: actionItems ?? this.actionItems,
+      flashcards: flashcards,
+      quizQuestions: quizQuestions,
+      translations: translations ?? this.translations,
+      durationSeconds: durationSeconds,
+      createdAt: createdAt,
+      updatedAt: DateTime.now().toUtc(),
+      sourceType: sourceType,
+      status: status ?? this.status,
+      sourceUrl: sourceUrl,
+      sourceStoragePath: sourceStoragePath,
+      cheatSheetMarkdown: cheatSheetMarkdown,
+      visualElementsJson: visualElementsJson,
+      audioPath: audioPath,
+      errorMessage: errorMessage ?? this.errorMessage,
+    );
+  }
 }
 
 List<String> _parseStringList(dynamic raw) {

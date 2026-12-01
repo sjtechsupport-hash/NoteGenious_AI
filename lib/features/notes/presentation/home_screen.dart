@@ -8,8 +8,8 @@ import '../../paywall/presentation/paywall_screen.dart';
 import '../../quota/domain/quota_status.dart';
 import '../../quota/presentation/quota_notifier.dart';
 import '../../quota/presentation/widgets/credits_pill_bar.dart';
+import '../../study/presentation/note_detail_screen.dart';
 import '../domain/note_model.dart';
-import 'note_detail_placeholder_screen.dart';
 import 'notes_controller.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -297,8 +297,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  NoteDetailPlaceholderScreen(note: note),
+                              builder: (_) => NoteDetailScreen(note: note),
                             ),
                           );
                         },

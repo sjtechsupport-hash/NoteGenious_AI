@@ -61,8 +61,8 @@ class NotesRepository {
     return notes;
   }
 
-  /// Deletes a note from `public.notes` and cleans up its private storage
-  /// object (if any), then updates the local Hive cache.
+  /// Deletes a note from `public.notes`, removes private storage media,
+  /// wipes per-note chat history in `chat_history_box`, and updates `notes_box`.
   Future<void> deleteNote(NoteModel note) async {
     await supabase
         .from('notes')
@@ -80,7 +80,57 @@ class NotesRepository {
       }
     }
 
+    try {
+      await HiveCacheService.chatHistoryBox.delete(note.id);
+    } catch (_) {}
+
     final cached = readCachedNotes().where((n) => n.id != note.id).toList();
+    await writeCachedNotes(cached);
+  }
+
+  /// Updates ONLY the `title` column on `public.notes` (never touches `translations`,
+  /// which is protected by `trg_protect_notes_translations`).
+  Future<NoteModel> renameNoteTitle(NoteModel note, String newTitle) async {
+    final trimmed = newTitle.trim();
+    if (trimmed.isEmpty) return note;
+
+    await supabase
+        .from('notes')
+        .update(<String, dynamic>{'title': trimmed})
+        .eq('id', note.id)
+        .eq('user_id', note.userId);
+
+    final updated = note.copyWith(title: trimmed);
+    await upsertCachedNote(updated);
+    return updated;
+  }
+
+  /// Persists action item completion state via `action_items` column only.
+  Future<NoteModel> updateActionItems(
+    NoteModel note,
+    List<ActionItemModel> updatedItems,
+  ) async {
+    await supabase
+        .from('notes')
+        .update(<String, dynamic>{
+          'action_items': updatedItems.map((e) => e.toJson()).toList(),
+        })
+        .eq('id', note.id)
+        .eq('user_id', note.userId);
+
+    final updated = note.copyWith(actionItems: updatedItems);
+    await upsertCachedNote(updated);
+    return updated;
+  }
+
+  Future<void> upsertCachedNote(NoteModel note) async {
+    final cached = readCachedNotes().toList();
+    final idx = cached.indexWhere((n) => n.id == note.id);
+    if (idx >= 0) {
+      cached[idx] = note;
+    } else {
+      cached.insert(0, note);
+    }
     await writeCachedNotes(cached);
   }
 }

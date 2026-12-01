@@ -92,6 +92,19 @@ class NotesController extends AsyncNotifier<List<NoteModel>> {
       rethrow;
     }
   }
+
+  Future<void> upsertLocalNote(NoteModel updated) async {
+    final current = state.asData?.value ?? const <NoteModel>[];
+    final next = current.toList();
+    final idx = next.indexWhere((n) => n.id == updated.id);
+    if (idx >= 0) {
+      next[idx] = updated;
+    } else {
+      next.insert(0, updated);
+    }
+    state = AsyncData(next);
+    await ref.read(notesRepositoryProvider).upsertCachedNote(updated);
+  }
 }
 
 final notesControllerProvider =
