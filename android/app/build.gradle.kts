@@ -16,7 +16,7 @@ if (hasKeystoreProperties) {
 
 android {
     namespace = "com.notegenius.note_genius_ai"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -45,6 +45,12 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasKeystoreProperties) {
                 signingConfigs.getByName("release")
             } else {

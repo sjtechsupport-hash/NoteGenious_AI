@@ -7,7 +7,9 @@ import 'package:note_genius_ai/features/study/data/note_pdf_exporter.dart';
 import 'package:note_genius_ai/features/study/domain/study_models.dart';
 
 void main() {
-  group('Defensive study field parsing & PDF export', () {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Defensive study field parsing & Multilingual PDF export', () {
     test('handles malformed visual_elements_json and empty study lists safely',
         () {
       final malformed = NoteModel.fromJson({
@@ -37,31 +39,43 @@ void main() {
       expect(malformed.quizQuestions.first.correctOptionIndex, 0);
     });
 
-    test('NotePdfExporter generates valid %PDF- bytes even with Unicode, Hindi & emojis',
+    test('sanitizeForPdf preserves Hindi/Devanagari and accented Latin while stripping emojis',
+        () {
+      final sanitized = NotePdfExporter.sanitizeForPdf(
+        'Quantum Gravity 🚀 — हिंदी नोट्स & Café résumé',
+      );
+      expect(sanitized, contains('हिंदी नोट्स'));
+      expect(sanitized, contains('Café résumé'));
+      expect(sanitized, contains('Quantum Gravity'));
+      expect(sanitized, isNot(contains('🚀')));
+    });
+
+    test('NotePdfExporter generates valid %PDF- bytes with Hindi, accented Latin & emojis using bundled Noto fonts',
         () async {
       final note = NoteModel.fromJson({
         'id': 'n-unicode',
         'user_id': 'u-1',
-        'title': 'Quantum Gravity 🚀 — हिंदी Notes',
+        'title': 'Quantum Gravity 🚀 — हिंदी अध्ययन नोट्स',
         'raw_transcript': 'Original text',
-        'original_language_code': 'en',
-        'target_language': 'English',
-        'summary_markdown': '## Summary\nEnergy ≥ 0 → Conserved 💡 “quote”',
-        'cheat_sheet_markdown': 'E = mc² × γ • नमस्ते',
-        'key_takeaways': ['Takeaway with emoji 🎯 and Hindi शब्द'],
+        'original_language_code': 'hi',
+        'target_language': 'Hindi',
+        'summary_markdown':
+            '## सारांश\nऊर्जा संरक्षण नियम (Energy Conservation) & Café résumé 💡',
+        'cheat_sheet_markdown': 'E = mc² × γ • नमस्ते — सूत्र',
+        'key_takeaways': ['मुख्य बिंदु 🎯: ऊर्जा कभी नष्ट नहीं होती'],
         'action_items': [
-          {'id': 'a1', 'text': 'Review chapter 3 ✅', 'completed': false}
+          {'id': 'a1', 'text': 'अध्याय 3 दोहराएं ✅', 'completed': false}
         ],
         'flashcards': [
-          {'id': 'f1', 'front': 'Front 🧠', 'back': 'Back — α ≈ 1/137'}
+          {'id': 'f1', 'front': 'पहला प्रश्न 🧠', 'back': 'उत्तर — α ≈ 1/137'}
         ],
         'quiz_questions': [
           {
             'id': 'q1',
-            'question': 'What is c?',
-            'options': ['Speed of light', 'Mass', 'Charge', 'Spin'],
+            'question': 'प्रकाश की गति क्या है?',
+            'options': ['3×10^8 m/s', 'Mass', 'Charge', 'Spin'],
             'correct_option_index': 0,
-            'explanation': 'c is speed of light → constant.',
+            'explanation': 'निर्वात में प्रकाश की गति स्थिर होती है।',
           }
         ],
         'source_type': 'youtube',
@@ -71,7 +85,8 @@ void main() {
       final view = ResolvedStudyView.fromNote(note);
       final Uint8List pdfBytes = await NotePdfExporter.buildPdfBytes(view);
 
-      expect(pdfBytes.length, greaterThan(500));
+      // Bundled NotoSans + NotoSansDevanagari subset embedded -> significantly larger than empty Helvetica PDF
+      expect(pdfBytes.length, greaterThan(5000));
       final header = ascii.decode(pdfBytes.sublist(0, 5));
       expect(header, '%PDF-');
     });

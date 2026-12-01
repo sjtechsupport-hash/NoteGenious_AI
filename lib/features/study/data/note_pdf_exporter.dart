@@ -1,6 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -10,15 +11,52 @@ import 'package:share_plus/share_plus.dart';
 
 import '../domain/study_models.dart';
 
-/// Generates study pack PDFs safely without throwing `MissingGlyphException`
-/// on Unicode/emoji/non-Latin characters when using built-in PDF fonts.
+class PdfFontBundle {
+  const PdfFontBundle({
+    required this.base,
+    required this.bold,
+    required this.fallback,
+  });
+
+  final pw.Font base;
+  final pw.Font bold;
+  final List<pw.Font> fallback;
+}
+
+/// Generates multilingual-safe study pack PDFs with bundled NotoSans &
+/// NotoSansDevanagari fonts so English, accented Latin, and Hindi/Marathi
+/// Devanagari text render cleanly without `MissingGlyphException`.
 abstract final class NotePdfExporter {
-  /// Normalizes common typographic/math symbols and strips unsupported
-  /// non-Latin-1 glyphs (such as emojis or unsupported scripts) so the PDF
-  /// Helvetica font never throws a `MissingGlyphException`.
-  static String sanitizeForPdf(String input) {
+  static PdfFontBundle? _cachedFonts;
+
+  static Future<PdfFontBundle?> _loadFonts() async {
+    if (_cachedFonts != null) return _cachedFonts;
+    try {
+      final regularBytes =
+          await rootBundle.load('assets/fonts/NotoSans-Regular.ttf');
+      final boldBytes =
+          await rootBundle.load('assets/fonts/NotoSans-Bold.ttf');
+      final devanagariBytes =
+          await rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf');
+      _cachedFonts = PdfFontBundle(
+        base: pw.Font.ttf(regularBytes),
+        bold: pw.Font.ttf(boldBytes),
+        fallback: [pw.Font.ttf(devanagariBytes)],
+      );
+      return _cachedFonts;
+    } catch (e, st) {
+      debugPrint('NotePdfExporter._loadFonts failed: $e\n$st');
+      return null;
+    }
+  }
+
+  /// Preserves Latin, accented European Latin, Greek/Cyrillic, Devanagari
+  /// (`0x0900..0x097F`), and standard punctuation/math operators while stripping
+  /// control characters (`\u0000-\u001F` except `\n`/`\t`), zero-width joiners,
+  /// and supplementary/emoji codepoints unsupported by bundled TTFs.
+  static String sanitizeForPdf(String input, {bool asciiOnly = false}) {
     if (input.isEmpty) return '';
-    var text = input
+    final normalized = input
         .replaceAll('\r\n', '\n')
         .replaceAll('→', '->')
         .replaceAll('⇒', '=>')
@@ -36,42 +74,74 @@ abstract final class NotePdfExporter {
         .replaceAll('”', '"')
         .replaceAll('‘', "'")
         .replaceAll('’', "'")
-        .replaceAll('…', '...')
-        .replaceAll('²', '^2')
-        .replaceAll('³', '^3');
+        .replaceAll('…', '...');
 
     final buffer = StringBuffer();
-    for (final rune in text.runes) {
-      // Restrict to printable ASCII + newline/tab so built-in Helvetica never logs Unicode warnings
-      if (rune == 0x0A || rune == 0x09 || (rune >= 0x20 && rune <= 0x7E)) {
+    for (final rune in normalized.runes) {
+      if (rune == 0x0A || rune == 0x09) {
+        buffer.writeCharCode(rune);
+        continue;
+      }
+      if (asciiOnly) {
+        if (rune >= 0x20 && rune <= 0x7E) {
+          buffer.writeCharCode(rune);
+        } else {
+          buffer.write(' ');
+        }
+        continue;
+      }
+
+      // Preserve Basic Latin, Latin-1/Extended, Greek, Cyrillic, Devanagari,
+      // and common punctuation/currency/math symbols supported by NotoSans.
+      final isSupportedScript =
+          (rune >= 0x0020 && rune <= 0x052F) || // Latin, Extended, Greek, Cyrillic
+          (rune >= 0x0900 && rune <= 0x097F) || // Devanagari (Hindi, Marathi)
+          (rune >= 0x2000 && rune <= 0x206F && rune != 0x200D) || // Punctuation (excluding ZWJ)
+          (rune >= 0x20A0 && rune <= 0x20CF) || // Currency (₹, €, etc.)
+          (rune >= 0x2190 && rune <= 0x22FF); // Arrows & Math operators
+
+      if (isSupportedScript) {
         buffer.writeCharCode(rune);
       } else {
         buffer.write(' ');
       }
     }
+
     return buffer
         .toString()
         .replaceAll(RegExp(r' {2,}'), ' ')
         .trim();
   }
 
-  static String _stripMarkdownNoise(String md) {
+  static String _stripMarkdownNoise(String md, {required bool asciiOnly}) {
     return sanitizeForPdf(
       md
           .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
           .replaceAll('**', '')
           .replaceAll('__', '')
           .replaceAll('`', ''),
+      asciiOnly: asciiOnly,
     );
   }
 
   /// Builds PDF bytes (`%PDF-...`) for the given [view].
   static Future<Uint8List> buildPdfBytes(ResolvedStudyView view) async {
-    final doc = pw.Document();
+    final fonts = await _loadFonts();
+    final asciiOnly = fonts == null;
+    final doc = pw.Document(
+      theme: fonts != null
+          ? pw.ThemeData.withFont(
+              base: fonts.base,
+              bold: fonts.bold,
+              fontFallback: fonts.fallback,
+            )
+          : null,
+    );
+
     final dateStr =
         DateFormat.yMMMd().format(view.note.createdAt.toLocal());
     final langLabel = view.activeLangCode ?? view.note.targetLanguage;
-    final title = sanitizeForPdf(view.title);
+    final title = sanitizeForPdf(view.title, asciiOnly: asciiOnly);
 
     doc.addPage(
       pw.MultiPage(
@@ -90,6 +160,7 @@ abstract final class NotePdfExporter {
             pw.Text(
               sanitizeForPdf(
                 'Source: ${view.note.sourceType.label} | Date: $dateStr | Language: $langLabel',
+                asciiOnly: asciiOnly,
               ),
               style: const pw.TextStyle(
                 fontSize: 10,
@@ -103,7 +174,7 @@ abstract final class NotePdfExporter {
             widgets.addAll([
               _sectionHeader('Executive Summary'),
               pw.Text(
-                _stripMarkdownNoise(view.summaryMarkdown),
+                _stripMarkdownNoise(view.summaryMarkdown, asciiOnly: asciiOnly),
                 style: const pw.TextStyle(fontSize: 11, lineSpacing: 3),
               ),
               pw.SizedBox(height: 14),
@@ -113,7 +184,7 @@ abstract final class NotePdfExporter {
           if (view.keyTakeaways.isNotEmpty) {
             widgets.add(_sectionHeader('Key Takeaways'));
             for (final t in view.keyTakeaways) {
-              final clean = sanitizeForPdf(t);
+              final clean = sanitizeForPdf(t, asciiOnly: asciiOnly);
               if (clean.isEmpty) continue;
               widgets.add(
                 pw.Padding(
@@ -140,6 +211,7 @@ abstract final class NotePdfExporter {
               ].join(' | ');
               final line = sanitizeForPdf(
                 '$box ${item.text}${extra.isNotEmpty ? ' ($extra)' : ''}',
+                asciiOnly: asciiOnly,
               );
               widgets.add(
                 pw.Padding(
@@ -155,7 +227,10 @@ abstract final class NotePdfExporter {
             widgets.addAll([
               _sectionHeader('Exam Cheat Sheet'),
               pw.Text(
-                _stripMarkdownNoise(view.cheatSheetMarkdown!),
+                _stripMarkdownNoise(
+                  view.cheatSheetMarkdown!,
+                  asciiOnly: asciiOnly,
+                ),
                 style: const pw.TextStyle(fontSize: 11, lineSpacing: 3),
               ),
               pw.SizedBox(height: 12),
@@ -178,7 +253,10 @@ abstract final class NotePdfExporter {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        sanitizeForPdf('Q${i + 1}: ${c.front}'),
+                        sanitizeForPdf(
+                          'Q${i + 1}: ${c.front}',
+                          asciiOnly: asciiOnly,
+                        ),
                         style: pw.TextStyle(
                           fontSize: 10.5,
                           fontWeight: pw.FontWeight.bold,
@@ -186,7 +264,10 @@ abstract final class NotePdfExporter {
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        sanitizeForPdf('A: ${c.back}'),
+                        sanitizeForPdf(
+                          'A: ${c.back}',
+                          asciiOnly: asciiOnly,
+                        ),
                         style: const pw.TextStyle(fontSize: 10.5),
                       ),
                     ],
@@ -208,7 +289,10 @@ abstract final class NotePdfExporter {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        sanitizeForPdf('${i + 1}. ${q.question}'),
+                        sanitizeForPdf(
+                          '${i + 1}. ${q.question}',
+                          asciiOnly: asciiOnly,
+                        ),
                         style: pw.TextStyle(
                           fontSize: 11,
                           fontWeight: pw.FontWeight.bold,
@@ -222,6 +306,7 @@ abstract final class NotePdfExporter {
                           child: pw.Text(
                             sanitizeForPdf(
                               '${String.fromCharCode(65 + optIdx)}) ${q.options[optIdx]}',
+                              asciiOnly: asciiOnly,
                             ),
                             style: const pw.TextStyle(fontSize: 10),
                           ),
@@ -232,6 +317,7 @@ abstract final class NotePdfExporter {
                           child: pw.Text(
                             sanitizeForPdf(
                               'Answer: ${String.fromCharCode(65 + q.correctOptionIndex)} - ${q.explanation}',
+                              asciiOnly: asciiOnly,
                             ),
                             style: const pw.TextStyle(
                               fontSize: 9.5,
