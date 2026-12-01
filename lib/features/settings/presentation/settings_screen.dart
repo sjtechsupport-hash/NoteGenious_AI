@@ -1,0 +1,293 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/services/supabase_client_provider.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../auth/presentation/auth_controller.dart';
+import '../../paywall/presentation/paywall_screen.dart';
+import '../../quota/domain/quota_status.dart';
+import '../../quota/presentation/quota_notifier.dart';
+import '../../quota/presentation/widgets/credits_pill_bar.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _busyAction = false;
+
+  Future<void> _openUrl(String rawUrl) async {
+    await launchUrl(
+      Uri.parse(rawUrl),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> _syncAndRestore() async {
+    setState(() => _busyAction = true);
+    try {
+      final status = await ref
+          .read(quotaNotifierProvider.notifier)
+          .syncSubscription(force: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Synced: ${status.plan.toUpperCase()} (${status.remainingMinutes}/${status.limitMinutes} credits left)',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Subscription sync failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  Future<void> _confirmSignOut() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text(
+          'Local offline note cache will be cleared until you sign back in.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await ref.read(authControllerProvider.notifier).signOut();
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final firstConfirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete account permanently?'),
+        content: const Text(
+          'This removes your profile, notes, audio files, PDFs, images, and podcasts permanently. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.statusFailed,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (firstConfirm != true || !mounted) return;
+
+    final secondConfirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Final Confirmation'),
+        content: const Text(
+          'Are you absolutely sure you want to permanently delete your NoteGenius AI account?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep Account'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.statusFailed,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete Forever'),
+          ),
+        ],
+      ),
+    );
+    if (secondConfirm != true || !mounted) return;
+
+    setState(() => _busyAction = true);
+    try {
+      await ref.read(authControllerProvider.notifier).deleteAccount();
+      final authState = ref.read(authControllerProvider);
+      if (authState.hasError && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete failed: ${authState.error}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = ref.watch(supabaseClientProvider).auth.currentUser;
+    final quota = ref.watch(quotaNotifierProvider).asData?.value ??
+        QuotaStatus.defaultFree();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    final displayName = (user?.userMetadata?['full_name'] as String?) ??
+        (user?.userMetadata?['name'] as String?) ??
+        'NoteGenius Learner';
+    final email = user?.email ?? 'Signed-in user';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Me & Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: scheme.primaryContainer,
+                    child: Text(
+                      displayName.isNotEmpty
+                          ? displayName[0].toUpperCase()
+                          : 'N',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(displayName, style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          email,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          CreditsPillBar(
+            quota: quota,
+            onTapUpgrade: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PaywallScreen()),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              children: [
+                if (!quota.isPro)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.workspace_premium_rounded,
+                      color: AppTheme.proAmber,
+                    ),
+                    title: const Text('Upgrade to NoteGenius Pro'),
+                    subtitle: const Text('300 credits/month + AI Podcasts'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PaywallScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                if (!quota.isPro) const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.sync_rounded),
+                  title: const Text('Sync & Restore Purchases'),
+                  subtitle: const Text('Verify live subscription status'),
+                  trailing: _busyAction
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: _busyAction ? null : _syncAndRestore,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Privacy Policy'),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => _openUrl(AppConstants.privacyPolicyUrl),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: const Text('Terms of Service'),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => _openUrl(AppConstants.termsOfServiceUrl),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.logout_rounded),
+                  title: const Text('Sign Out'),
+                  onTap: _busyAction ? null : _confirmSignOut,
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_forever_outlined,
+                    color: AppTheme.statusFailed,
+                  ),
+                  title: const Text(
+                    'Delete Account',
+                    style: TextStyle(color: AppTheme.statusFailed),
+                  ),
+                  subtitle: const Text('Permanently erase account and notes'),
+                  onTap: _busyAction ? null : _confirmDeleteAccount,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

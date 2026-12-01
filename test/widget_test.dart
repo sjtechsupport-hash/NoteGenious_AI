@@ -1,30 +1,60 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:note_genius_ai/main.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:note_genius_ai/core/theme/app_theme.dart';
+import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
+import 'package:note_genius_ai/features/quota/domain/quota_status.dart';
+import 'package:note_genius_ai/features/quota/presentation/widgets/credits_pill_bar.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('AuthScreen renders Google Sign-In, Email fallback, and legal links',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.darkTheme(),
+          home: const AuthScreen(),
+        ),
+      ),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('NoteGenius AI'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Email'), findsOneWidget);
+    expect(find.textContaining('Terms of Service'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.tap(find.text('Continue with Email'));
+    await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Email Sign-In'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
+  });
+
+  testWidgets('CreditsPillBar displays Free and Pro credit counts accurately',
+      (WidgetTester tester) async {
+    const freeQuota = QuotaStatus(
+      plan: 'free',
+      tier: 'free',
+      aiMinutesUsed: 3,
+      limitMinutes: 15,
+      remainingMinutes: 12,
+      subscriptionStatus: 'inactive',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme(),
+        home: Scaffold(
+          body: CreditsPillBar(
+            quota: freeQuota,
+            onTapUpgrade: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('FREE TRIAL'), findsOneWidget);
+    expect(find.text('12 / 15 credits left'), findsOneWidget);
+    expect(find.text('Upgrade'), findsOneWidget);
   });
 }

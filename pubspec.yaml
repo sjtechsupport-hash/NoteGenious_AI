@@ -35,6 +35,18 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  flutter_riverpod: ^3.5.0
+  supabase_flutter: ^2.18.3
+  google_sign_in: ^7.2.0
+  purchases_flutter: ^12.0.0
+  hive_flutter: ^1.1.0
+  flutter_secure_storage: ^11.2.0
+  flutter_dotenv: ^6.0.2
+  crypto: ^3.0.8
+  intl: ^0.20.3
+  url_launcher: ^6.3.3
+  share_plus: ^13.3.1
+  uuid: ^4.6.0
 
 dev_dependencies:
   flutter_test:
@@ -57,6 +69,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - .env
 
   # To add assets to your application, add an assets section, like this:
   # assets:
