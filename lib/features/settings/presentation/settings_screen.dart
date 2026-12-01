@@ -12,6 +12,7 @@ import '../../capture/presentation/target_language_picker.dart';
 import '../../paywall/presentation/paywall_screen.dart';
 import '../../quota/domain/quota_status.dart';
 import '../../quota/presentation/quota_notifier.dart';
+import '../../quota/presentation/widgets/credit_info_sheet.dart';
 import '../../quota/presentation/widgets/credits_pill_bar.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -209,6 +210,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 14),
           CreditsPillBar(
             quota: quota,
+            onTapInfo: () => showCreditInfoSheet(context, quota),
             onTapUpgrade: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const PaywallScreen()),

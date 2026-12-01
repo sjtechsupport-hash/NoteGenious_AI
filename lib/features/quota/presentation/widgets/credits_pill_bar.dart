@@ -9,11 +9,13 @@ class CreditsPillBar extends StatelessWidget {
     super.key,
     required this.quota,
     this.onTapUpgrade,
+    this.onTapInfo,
     this.compact = false,
   });
 
   final QuotaStatus quota;
   final VoidCallback? onTapUpgrade;
+  final VoidCallback? onTapInfo;
   final bool compact;
 
   @override
@@ -109,14 +111,38 @@ class CreditsPillBar extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              Text(
-                '${quota.remainingMinutes} / ${quota.limitMinutes} credits left',
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      '${quota.remainingMinutes} / ${quota.limitMinutes} credits left',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (onTapInfo != null) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'How credits work',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      icon: Icon(
+                        Icons.info_outline_rounded,
+                        size: 17,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      onPressed: onTapInfo,
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 8),
               ClipRRect(

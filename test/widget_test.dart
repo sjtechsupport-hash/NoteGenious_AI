@@ -13,10 +13,12 @@ import 'package:note_genius_ai/core/theme/theme_mode_provider.dart';
 import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
 import 'package:note_genius_ai/features/capture/presentation/home_capture_screen.dart';
 import 'package:note_genius_ai/features/notes/domain/note_model.dart';
+import 'package:note_genius_ai/features/notes/presentation/home_screen.dart';
 import 'package:note_genius_ai/features/notes/presentation/notes_controller.dart';
 import 'package:note_genius_ai/features/paywall/presentation/paywall_screen.dart';
 import 'package:note_genius_ai/features/quota/domain/quota_status.dart';
 import 'package:note_genius_ai/features/quota/presentation/quota_notifier.dart';
+import 'package:note_genius_ai/features/quota/presentation/widgets/credit_info_sheet.dart';
 import 'package:note_genius_ai/features/quota/presentation/widgets/credits_pill_bar.dart';
 import 'package:note_genius_ai/features/settings/presentation/settings_screen.dart';
 import 'package:note_genius_ai/features/study/presentation/widgets/flashcards_tab.dart';
@@ -67,14 +69,20 @@ void main() {
     expect(find.textContaining('Privacy Policy'), findsOneWidget);
   });
 
-  testWidgets('PaywallScreen renders both Pro Annual and Pro Monthly plans',
+  testWidgets('PaywallScreen switches dynamically between Annual and Monthly without overflow',
       (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           entitlementServiceProvider.overrideWithValue(
             _EmptyOfferingsEntitlementService(),
           ),
+          quotaNotifierProvider.overrideWith(_StaticQuotaNotifier.new),
         ],
         child: MaterialApp(
           theme: AppTheme.darkTheme(),
@@ -84,24 +92,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Pro Annual'), findsOneWidget);
-    expect(find.text('Pro Monthly'), findsOneWidget);
+    expect(find.text('Annual • Save 33%'), findsOneWidget);
+    expect(find.text('Monthly'), findsOneWidget);
+    expect(find.text('₹1,999/year'), findsOneWidget);
+    expect(find.textContaining('Save ₹989/year'), findsOneWidget);
+    expect(find.textContaining('3,600 AI Credits/year'), findsOneWidget);
     expect(find.text('Start Annual Pro'), findsOneWidget);
-    expect(
-      find.textContaining('Annual Pro: ₹1,999 billed yearly'),
-      findsOneWidget,
-    );
 
-    await tester.ensureVisible(find.text('Pro Monthly'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pro Monthly'));
+    await tester.tap(find.text('Monthly'));
     await tester.pumpAndSettle();
 
+    expect(find.text('₹249/month'), findsOneWidget);
+    expect(find.textContaining('Zero yearly lock-in'), findsOneWidget);
     expect(find.text('Start Monthly Pro'), findsOneWidget);
-    expect(
-      find.textContaining('Monthly Pro: ₹249 billed every month'),
-      findsOneWidget,
-    );
+    expect(tester.takeException(), isNull);
   });
 
   test('themeModeProvider persists system, light, and dark in Hive settings_box',
@@ -270,7 +274,7 @@ void main() {
     expect(blockquoteColor.computeLuminance(), greaterThan(0.5));
   });
 
-  testWidgets('HomeCaptureScreen renders integrated composer and all 5 Bento cards without overflow',
+  testWidgets('HomeCaptureScreen renders sleek composer and compact capture tiles without overflow',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
@@ -292,8 +296,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('NoteGenius AI'), findsOneWidget);
+    expect(find.text('15/15'), findsOneWidget);
     expect(
-      find.text('Ask about any topic to generate study notes...'),
+      find.text('Enter any topic to generate study notes...'),
       findsOneWidget,
     );
     expect(find.text('Audio'), findsOneWidget);
@@ -301,6 +306,60 @@ void main() {
     expect(find.text('PDF'), findsOneWidget);
     expect(find.text('Photo'), findsOneWidget);
     expect(find.text('Paste Text'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('showCreditInfoSheet displays exact credit costs',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () =>
+                  showCreditInfoSheet(context, QuotaStatus.defaultFree()),
+              child: const Text('Open Credits'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Credits'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('How AI Credits Work'), findsOneWidget);
+    expect(find.text('1 Credit'), findsOneWidget);
+    expect(find.text('2 Credits'), findsOneWidget);
+    expect(find.textContaining('300 credits/month'), findsOneWidget);
+  });
+
+  testWidgets('HomeScreen (Library) renders slim quota strip and flagship note card without overflow',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          quotaNotifierProvider.overrideWith(_StaticQuotaNotifier.new),
+          notesControllerProvider.overrideWith(_SampleNotesController.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme(),
+          home: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Library'), findsOneWidget);
+    expect(find.text('15 / 15 credits left'), findsOneWidget);
+    expect(find.text('Quantum Gravity Preprint'), findsOneWidget);
+    expect(find.text('New Note'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -313,4 +372,25 @@ class _StaticQuotaNotifier extends QuotaNotifier {
 class _EmptyNotesController extends NotesController {
   @override
   Future<List<NoteModel>> build() async => const [];
+}
+
+class _SampleNotesController extends NotesController {
+  @override
+  Future<List<NoteModel>> build() async => [
+        NoteModel.fromJson({
+          'id': 'n-sample',
+          'user_id': 'u-1',
+          'title': 'Quantum Gravity Preprint',
+          'raw_transcript': 'Transcript',
+          'original_language_code': 'en',
+          'target_language': 'English',
+          'summary_markdown': 'Causal diamonds and black hole entropy.',
+          'source_type': 'youtube',
+          'status': 'ready',
+          'flashcards': [
+            {'id': 'f1', 'front': 'Q', 'back': 'A'}
+          ],
+          'quiz_questions': [],
+        }),
+      ];
 }

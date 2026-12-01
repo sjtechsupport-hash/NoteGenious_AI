@@ -4,7 +4,9 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../quota/data/entitlement_service.dart';
+import '../../quota/domain/quota_status.dart';
 import '../../quota/presentation/quota_notifier.dart';
+import '../../quota/presentation/widgets/credit_info_sheet.dart';
 
 enum _PlanKind { annual, monthly }
 
@@ -151,25 +153,24 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         : 'Start Annual Pro';
   }
 
-  String _selectedPlanSummary(List<Package> packages) {
-    if (packages.isNotEmpty) {
-      final pkg = packages[_selectedIndex.clamp(0, packages.length - 1)];
-      final price = pkg.storeProduct.priceString;
-      if (pkg.packageType == PackageType.monthly) {
-        return 'Monthly Pro: $price billed every month — No yearly commitment';
+  Package? _selectedLivePackage(List<Package> packages) {
+    if (packages.isEmpty) return null;
+    if (_selectedIndex == _PlanKind.annual.index) {
+      for (final p in packages) {
+        if (p.packageType == PackageType.annual) return p;
       }
-      return 'Annual Pro: $price billed yearly — Best value (Save 33%)';
+      return packages.first;
     }
-    if (_selectedIndex == _PlanKind.monthly.index) {
-      return 'Monthly Pro: ₹249 billed every month — No yearly commitment';
+    for (final p in packages) {
+      if (p.packageType == PackageType.monthly) return p;
     }
-    return 'Annual Pro: ₹1,999 billed yearly (~₹167/mo) — Save ₹989 vs monthly';
+    return packages.last;
   }
 
   void _onPrimaryCtaPressed(List<Package> packages) {
-    if (packages.isNotEmpty) {
-      final safeIndex = _selectedIndex.clamp(0, packages.length - 1);
-      _purchasePackage(packages[safeIndex]);
+    final pkg = _selectedLivePackage(packages);
+    if (pkg != null) {
+      _purchasePackage(pkg);
       return;
     }
     _loadOfferings();
@@ -188,6 +189,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final packages = _sortedPackages();
+    final quota = ref.watch(quotaNotifierProvider).asData?.value ??
+        QuotaStatus.defaultFree();
+
+    final isAnnual = !_isMonthlySelected(packages);
+    final selectedPkg = _selectedLivePackage(packages);
+    final priceText = selectedPkg != null
+        ? selectedPkg.storeProduct.priceString
+        : (isAnnual ? '₹1,999/year' : '₹249/month');
 
     return Scaffold(
       appBar: AppBar(
@@ -260,60 +269,48 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _BenefitsCard(benefits: _benefits, isDark: isDark),
+                  _PlanSegmentSwitch(
+                    isAnnual: isAnnual,
+                    onSelectAnnual: () =>
+                        setState(() => _selectedIndex = _PlanKind.annual.index),
+                    onSelectMonthly: () => setState(
+                      () => _selectedIndex = _PlanKind.monthly.index,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   if (_loadingOfferings)
                     const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
+                      padding: EdgeInsets.symmetric(vertical: 28),
                       child: Center(child: CircularProgressIndicator()),
                     )
-                  else if (packages.isNotEmpty) ...[
-                    for (var i = 0; i < packages.length; i++)
-                      _PlanOptionCard(
-                        title: packages[i].packageType == PackageType.annual
-                            ? 'Pro Annual'
-                            : packages[i].packageType == PackageType.monthly
-                                ? 'Pro Monthly'
-                                : packages[i].storeProduct.title,
-                        price: packages[i].storeProduct.priceString,
-                        subtitle: packages[i].packageType == PackageType.annual
-                            ? 'Billed yearly • Best value'
-                            : 'Flexible monthly billing • Cancel anytime',
-                        badgeText: packages[i].packageType == PackageType.annual
-                            ? 'BEST VALUE • SAVE 33%'
-                            : 'FLEXIBLE',
-                        isHighlightBadge:
-                            packages[i].packageType == PackageType.annual,
-                        selected: i == _selectedIndex,
+                  else
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.04),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
+                        ),
+                      ),
+                      child: _PlanHighlightCard(
+                        key: ValueKey(isAnnual ? 'annual' : 'monthly'),
+                        isAnnual: isAnnual,
+                        priceText: priceText,
                         isDark: isDark,
-                        onTap: () => setState(() => _selectedIndex = i),
-                      ),
-                  ] else ...[
-                    _PlanOptionCard(
-                      title: 'Pro Annual',
-                      price: '₹1,999/year',
-                      subtitle: '~₹167/mo • Save ₹989/year (33% off)',
-                      badgeText: 'BEST VALUE • SAVE 33%',
-                      isHighlightBadge: true,
-                      selected: _selectedIndex == _PlanKind.annual.index,
-                      isDark: isDark,
-                      onTap: () => setState(
-                        () => _selectedIndex = _PlanKind.annual.index,
                       ),
                     ),
-                    _PlanOptionCard(
-                      title: 'Pro Monthly',
-                      price: '₹249/month',
-                      subtitle: 'Flexible monthly billing • Cancel anytime',
-                      badgeText: 'FLEXIBLE',
-                      isHighlightBadge: false,
-                      selected: _selectedIndex == _PlanKind.monthly.index,
-                      isDark: isDark,
-                      onTap: () => setState(
-                        () => _selectedIndex = _PlanKind.monthly.index,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
+                  const SizedBox(height: 12),
+                  _BenefitsCard(
+                    benefits: _benefits,
+                    isDark: isDark,
+                    onTapWhatIsCredit: () => showCreditInfoSheet(context, quota),
+                  ),
+                  if (!_loadingOfferings && packages.isEmpty) ...[
+                    const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -361,7 +358,6 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             ),
           ),
           _StickyPaywallFooter(
-            summaryText: _selectedPlanSummary(packages),
             ctaLabel: _ctaLabel(packages),
             processing: _processing,
             loadingOfferings: _loadingOfferings,
@@ -374,9 +370,227 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   }
 }
 
+class _PlanSegmentSwitch extends StatelessWidget {
+  const _PlanSegmentSwitch({
+    required this.isAnnual,
+    required this.onSelectAnnual,
+    required this.onSelectMonthly,
+  });
+
+  final bool isAnnual;
+  final VoidCallback onSelectAnnual;
+  final VoidCallback onSelectMonthly;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark
+            ? AppTheme.darkSurfaceElevated
+            : AppTheme.lightSurfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onSelectAnnual,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  gradient: isAnnual
+                      ? const LinearGradient(
+                          colors: [
+                            AppTheme.primaryIndigo,
+                            AppTheme.primaryViolet,
+                          ],
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Annual • Save 33%',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: isAnnual ? Colors.white : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onSelectMonthly,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  gradient: !isAnnual
+                      ? const LinearGradient(
+                          colors: [
+                            AppTheme.primaryIndigo,
+                            AppTheme.primaryViolet,
+                          ],
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Monthly',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: !isAnnual ? Colors.white : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanHighlightCard extends StatelessWidget {
+  const _PlanHighlightCard({
+    super.key,
+    required this.isAnnual,
+    required this.priceText,
+    required this.isDark,
+  });
+
+  final bool isAnnual;
+  final String priceText;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isAnnual
+            ? (isDark
+                ? const Color(0xFF151C34)
+                : scheme.primaryContainer.withValues(alpha: 0.34))
+            : (theme.cardTheme.color ?? scheme.surface),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isAnnual ? scheme.primary : scheme.outline,
+          width: isAnnual ? 2 : 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _PlanBadge(
+                    label: isAnnual ? 'BEST VALUE • SAVE 33%' : 'FLEXIBLE PLAN',
+                    highlighted: isAnnual,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                isAnnual ? 'Pro Annual' : 'Pro Monthly',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            priceText,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isAnnual
+                ? '~₹167/month • Save ₹989/year (4 months free)'
+                : 'Flexible monthly billing • Zero yearly lock-in',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: isAnnual ? scheme.primary : scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(
+                Icons.bolt_rounded,
+                size: 16,
+                color: isAnnual ? AppTheme.proAmber : scheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  isAnnual
+                      ? '3,600 AI Credits/year (300/month)'
+                      : '300 AI Credits/month (20x Free)',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isAnnual
+                ? 'Billed yearly • Cancel anytime'
+                : 'Billed monthly • Cancel anytime',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _StickyPaywallFooter extends StatelessWidget {
   const _StickyPaywallFooter({
-    required this.summaryText,
     required this.ctaLabel,
     required this.processing,
     required this.loadingOfferings,
@@ -384,7 +598,6 @@ class _StickyPaywallFooter extends StatelessWidget {
     required this.onRestorePressed,
   });
 
-  final String summaryText;
   final String ctaLabel;
   final bool processing;
   final bool loadingOfferings;
@@ -411,15 +624,6 @@ class _StickyPaywallFooter extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                summaryText,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
@@ -464,7 +668,7 @@ class _StickyPaywallFooter extends StatelessWidget {
                         ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -510,121 +714,83 @@ class _StickyPaywallFooter extends StatelessWidget {
   }
 }
 
-class _PlanOptionCard extends StatelessWidget {
-  const _PlanOptionCard({
-    required this.title,
-    required this.price,
-    required this.subtitle,
-    required this.badgeText,
-    required this.isHighlightBadge,
-    required this.selected,
+class _BenefitsCard extends StatelessWidget {
+  const _BenefitsCard({
+    required this.benefits,
     required this.isDark,
-    required this.onTap,
+    required this.onTapWhatIsCredit,
   });
 
-  final String title;
-  final String price;
-  final String subtitle;
-  final String? badgeText;
-  final bool isHighlightBadge;
-  final bool selected;
+  final List<String> benefits;
   final bool isDark;
-  final VoidCallback onTap;
+  final VoidCallback onTapWhatIsCredit;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          decoration: BoxDecoration(
-            color: selected
-                ? (isDark
-                    ? const Color(0xFF151C34)
-                    : scheme.primaryContainer.withValues(alpha: 0.32))
-                : (theme.cardTheme.color ?? scheme.surface),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? scheme.primary : scheme.outline,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (badgeText != null) ...[
-                      _PlanBadge(
-                        label: badgeText!,
-                        highlighted: isHighlightBadge,
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                    Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                price,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(width: 10),
-              _RadioIndicator(selected: selected),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BenefitsCard extends StatelessWidget {
-  const _BenefitsCard({
-    required this.benefits,
-    required this.isDark,
-  });
-
-  final List<String> benefits;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF131826) : theme.cardTheme.color,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.colorScheme.outline),
+        border: Border.all(color: scheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Pro Includes',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: onTapWhatIsCredit,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 14,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'What is 1 credit?',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           for (final item in benefits) _BenefitLine(text: item),
+          const SizedBox(height: 2),
+          Text(
+            '300 credits ≈ 5 hrs audio, 150 PDFs/videos, or 300 photos/chats',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
@@ -669,40 +835,6 @@ class _PlanBadge extends StatelessWidget {
   }
 }
 
-class _RadioIndicator extends StatelessWidget {
-  const _RadioIndicator({required this.selected});
-
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: selected ? scheme.primary : scheme.outline,
-          width: 2,
-        ),
-      ),
-      child: selected
-          ? Center(
-              child: Container(
-                width: 11,
-                height: 11,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: scheme.primary,
-                ),
-              ),
-            )
-          : null,
-    );
-  }
-}
-
 class _BenefitLine extends StatelessWidget {
   const _BenefitLine({required this.text});
 
@@ -712,7 +844,7 @@ class _BenefitLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -720,7 +852,7 @@ class _BenefitLine extends StatelessWidget {
             padding: EdgeInsets.only(top: 1),
             child: Icon(
               Icons.check_circle_rounded,
-              size: 16,
+              size: 15,
               color: AppTheme.statusReady,
             ),
           ),
