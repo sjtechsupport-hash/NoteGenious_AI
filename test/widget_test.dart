@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:note_genius_ai/core/theme/app_theme.dart';
 import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
+import 'package:note_genius_ai/features/notes/domain/note_model.dart';
 import 'package:note_genius_ai/features/quota/domain/quota_status.dart';
 import 'package:note_genius_ai/features/quota/presentation/widgets/credits_pill_bar.dart';
+import 'package:note_genius_ai/features/study/presentation/widgets/flashcards_tab.dart';
 
 void main() {
   testWidgets('AuthScreen renders Google Sign-In, Email fallback, and legal links',
@@ -56,5 +58,46 @@ void main() {
     expect(find.text('FREE TRIAL'), findsOneWidget);
     expect(find.text('12 / 15 credits left'), findsOneWidget);
     expect(find.text('Upgrade'), findsOneWidget);
+  });
+
+  testWidgets('FlashcardsTab flips 3D card on tap and disposes cleanly',
+      (WidgetTester tester) async {
+    const deck = [
+      FlashcardModel(
+        id: 'fc-1',
+        front: 'What is causal diamond?',
+        back: 'A finite spacetime region bounded by light rays.',
+      ),
+      FlashcardModel(
+        id: 'fc-2',
+        front: 'Second question',
+        back: 'Second answer',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme(),
+        home: const Scaffold(
+          body: FlashcardsTab(flashcards: deck),
+        ),
+      ),
+    );
+
+    expect(find.text('QUESTION'), findsOneWidget);
+    expect(find.text('What is causal diamond?'), findsOneWidget);
+
+    await tester.tap(find.text('What is causal diamond?'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ANSWER'), findsOneWidget);
+    expect(
+      find.text('A finite spacetime region bounded by light rays.'),
+      findsOneWidget,
+    );
+
+    // Unmount widget to ensure AnimationController.dispose() runs without error.
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    await tester.pumpAndSettle();
   });
 }

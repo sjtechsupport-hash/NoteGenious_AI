@@ -24,8 +24,7 @@ class PdfFontBundle {
 }
 
 /// Generates multilingual-safe study pack PDFs with bundled NotoSans &
-/// NotoSansDevanagari fonts so English, accented Latin, and Hindi/Marathi
-/// Devanagari text render cleanly without `MissingGlyphException`.
+/// NotoSansDevanagari fonts and structured Markdown widget rendering.
 abstract final class NotePdfExporter {
   static PdfFontBundle? _cachedFonts;
 
@@ -91,14 +90,12 @@ abstract final class NotePdfExporter {
         continue;
       }
 
-      // Preserve Basic Latin, Latin-1/Extended, Greek, Cyrillic, Devanagari,
-      // and common punctuation/currency/math symbols supported by NotoSans.
       final isSupportedScript =
-          (rune >= 0x0020 && rune <= 0x052F) || // Latin, Extended, Greek, Cyrillic
-          (rune >= 0x0900 && rune <= 0x097F) || // Devanagari (Hindi, Marathi)
-          (rune >= 0x2000 && rune <= 0x206F && rune != 0x200D) || // Punctuation (excluding ZWJ)
-          (rune >= 0x20A0 && rune <= 0x20CF) || // Currency (₹, €, etc.)
-          (rune >= 0x2190 && rune <= 0x22FF); // Arrows & Math operators
+          (rune >= 0x0020 && rune <= 0x052F) ||
+          (rune >= 0x0900 && rune <= 0x097F) ||
+          (rune >= 0x2000 && rune <= 0x206F && rune != 0x200D) ||
+          (rune >= 0x20A0 && rune <= 0x20CF) ||
+          (rune >= 0x2190 && rune <= 0x22FF);
 
       if (isSupportedScript) {
         buffer.writeCharCode(rune);
@@ -113,15 +110,335 @@ abstract final class NotePdfExporter {
         .trim();
   }
 
-  static String _stripMarkdownNoise(String md, {required bool asciiOnly}) {
-    return sanitizeForPdf(
-      md
-          .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
-          .replaceAll('**', '')
-          .replaceAll('__', '')
-          .replaceAll('`', ''),
-      asciiOnly: asciiOnly,
+  /// Parses inline Markdown (`**bold**`, `*italic*`, `` `code` ``) into styled
+  /// `pw.TextSpan`s so raw syntax never leaks into exported PDFs.
+  static List<pw.TextSpan> parseInlineSpans(
+    String rawText, {
+    required pw.TextStyle baseStyle,
+    required bool asciiOnly,
+  }) {
+    final text = sanitizeForPdf(rawText, asciiOnly: asciiOnly);
+    if (text.isEmpty) return const [];
+
+    final tokenRegex = RegExp(
+      r'(\*\*(.+?)\*\*|__(.+?)__|`([^`]+?)`|\*([^*]+?)\*)',
     );
+    final spans = <pw.TextSpan>[];
+    var cursor = 0;
+
+    for (final match in tokenRegex.allMatches(text)) {
+      if (match.start > cursor) {
+        spans.add(
+          pw.TextSpan(
+            text: text.substring(cursor, match.start),
+            style: baseStyle,
+          ),
+        );
+      }
+
+      final boldGroup = match.group(2) ?? match.group(3);
+      final codeGroup = match.group(4);
+      final italicGroup = match.group(5);
+
+      if (boldGroup != null) {
+        spans.add(
+          pw.TextSpan(
+            text: boldGroup,
+            style: baseStyle.copyWith(fontWeight: pw.FontWeight.bold),
+          ),
+        );
+      } else if (codeGroup != null) {
+        spans.add(
+          pw.TextSpan(
+            text: codeGroup,
+            style: baseStyle.copyWith(
+              color: PdfColors.indigo800,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+        );
+      } else if (italicGroup != null) {
+        spans.add(
+          pw.TextSpan(
+            text: italicGroup,
+            style: baseStyle.copyWith(fontStyle: pw.FontStyle.italic),
+          ),
+        );
+      }
+      cursor = match.end;
+    }
+
+    if (cursor < text.length) {
+      spans.add(
+        pw.TextSpan(
+          text: text.substring(cursor),
+          style: baseStyle,
+        ),
+      );
+    }
+
+    if (spans.isEmpty) {
+      spans.add(pw.TextSpan(text: text, style: baseStyle));
+    }
+    return spans;
+  }
+
+  /// Converts block-level Markdown into page-breakable `pw.Widget`s.
+  static List<pw.Widget> buildMarkdownWidgets(
+    String markdown, {
+    required bool asciiOnly,
+  }) {
+    final lines = markdown.replaceAll('\r\n', '\n').split('\n');
+    final widgets = <pw.Widget>[];
+    const bodyStyle = pw.TextStyle(fontSize: 10.5, lineSpacing: 3);
+
+    var i = 0;
+    while (i < lines.length) {
+      final line = lines[i].trimRight();
+      final trimmed = line.trim();
+
+      if (trimmed.isEmpty) {
+        i++;
+        continue;
+      }
+
+      // Fenced code blocks
+      if (trimmed.startsWith('```')) {
+        i++;
+        final codeLines = <String>[];
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.add(sanitizeForPdf(lines[i], asciiOnly: asciiOnly));
+          i++;
+        }
+        if (i < lines.length) i++;
+        if (codeLines.isNotEmpty) {
+          for (var c = 0; c < codeLines.length; c += 20) {
+            final chunk = codeLines
+                .sublist(c, (c + 20).clamp(0, codeLines.length))
+                .join('\n');
+            widgets.add(
+              pw.Container(
+                width: double.infinity,
+                margin: const pw.EdgeInsets.only(bottom: 6),
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.grey100,
+                  borderRadius: pw.BorderRadius.circular(4),
+                  border: pw.Border.all(color: PdfColors.grey300, width: 0.6),
+                ),
+                child: pw.Text(
+                  chunk,
+                  style: const pw.TextStyle(
+                    fontSize: 9.5,
+                    color: PdfColors.grey900,
+                  ),
+                ),
+              ),
+            );
+          }
+        }
+        continue;
+      }
+
+      // Markdown tables
+      if (trimmed.startsWith('|') &&
+          trimmed.endsWith('|') &&
+          i + 1 < lines.length &&
+          RegExp(r'^\|[\s:|-]+\|$').hasMatch(lines[i + 1].trim())) {
+        final headers = _splitTableRow(trimmed, asciiOnly: asciiOnly);
+        i += 2;
+        final rows = <List<String>>[];
+        while (i < lines.length &&
+            lines[i].trim().startsWith('|') &&
+            lines[i].trim().endsWith('|')) {
+          final row = _splitTableRow(lines[i].trim(), asciiOnly: asciiOnly);
+          while (row.length < headers.length) {
+            row.add('');
+          }
+          rows.add(row.take(headers.length).toList());
+          i++;
+        }
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 8),
+            child: pw.TableHelper.fromTextArray(
+              headers: headers,
+              data: rows,
+              headerStyle: pw.TextStyle(
+                fontSize: 9.5,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.indigo900,
+              ),
+              headerDecoration: const pw.BoxDecoration(
+                color: PdfColors.indigo50,
+              ),
+              cellStyle: const pw.TextStyle(fontSize: 9.5),
+              border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.6),
+              cellPadding: const pw.EdgeInsets.symmetric(
+                horizontal: 6,
+                vertical: 4,
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+
+      // Headings (#, ##, ###)
+      final headingMatch = RegExp(r'^(#{1,4})\s+(.*)$').firstMatch(trimmed);
+      if (headingMatch != null) {
+        final level = headingMatch.group(1)!.length;
+        final headingText = headingMatch.group(2)!;
+        final fontSize = level == 1
+            ? 14.0
+            : level == 2
+                ? 12.5
+                : 11.2;
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 6, bottom: 4),
+            child: pw.RichText(
+              text: pw.TextSpan(
+                children: parseInlineSpans(
+                  headingText,
+                  baseStyle: pw.TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: pw.FontWeight.bold,
+                    color: level <= 2 ? PdfColors.indigo800 : PdfColors.grey900,
+                  ),
+                  asciiOnly: asciiOnly,
+                ),
+              ),
+            ),
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      // Unordered bullets (- , * , • )
+      final bulletMatch = RegExp(r'^[-*•]\s+(.*)$').firstMatch(trimmed);
+      if (bulletMatch != null) {
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(left: 8, bottom: 3),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  '* ',
+                  style: pw.TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.indigo700,
+                  ),
+                ),
+                pw.Expanded(
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      children: parseInlineSpans(
+                        bulletMatch.group(1)!,
+                        baseStyle: bodyStyle,
+                        asciiOnly: asciiOnly,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      // Ordered lists (1. , 2. )
+      final orderedMatch =
+          RegExp(r'^(\d+\.)\s+(.*)$').firstMatch(trimmed);
+      if (orderedMatch != null) {
+        widgets.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(left: 8, bottom: 3),
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  '${orderedMatch.group(1)} ',
+                  style: pw.TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.indigo700,
+                  ),
+                ),
+                pw.Expanded(
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      children: parseInlineSpans(
+                        orderedMatch.group(2)!,
+                        baseStyle: bodyStyle,
+                        asciiOnly: asciiOnly,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        i++;
+        continue;
+      }
+
+      // Standard paragraph (split if ultra-long so MultiPage never overflows)
+      final para = sanitizeForPdf(trimmed, asciiOnly: asciiOnly);
+      if (para.isNotEmpty) {
+        for (final chunk in _chunkText(para, maxChars: 1400)) {
+          widgets.add(
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 5),
+              child: pw.RichText(
+                text: pw.TextSpan(
+                  children: parseInlineSpans(
+                    chunk,
+                    baseStyle: bodyStyle,
+                    asciiOnly: asciiOnly,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+      }
+      i++;
+    }
+
+    return widgets;
+  }
+
+  static List<String> _splitTableRow(String row, {required bool asciiOnly}) {
+    final inner = row.substring(1, row.length - 1);
+    return inner
+        .split('|')
+        .map((c) => sanitizeForPdf(c.trim(), asciiOnly: asciiOnly))
+        .toList();
+  }
+
+  static List<String> _chunkText(String text, {required int maxChars}) {
+    if (text.length <= maxChars) return [text];
+    final chunks = <String>[];
+    var start = 0;
+    while (start < text.length) {
+      var end = (start + maxChars).clamp(0, text.length);
+      if (end < text.length) {
+        final spaceIdx = text.lastIndexOf(' ', end);
+        if (spaceIdx > start + (maxChars ~/ 2)) {
+          end = spaceIdx;
+        }
+      }
+      chunks.add(text.substring(start, end).trim());
+      start = end;
+    }
+    return chunks.where((c) => c.isNotEmpty).toList();
   }
 
   /// Builds PDF bytes (`%PDF-...`) for the given [view].
@@ -133,6 +450,8 @@ abstract final class NotePdfExporter {
           ? pw.ThemeData.withFont(
               base: fonts.base,
               bold: fonts.bold,
+              italic: fonts.base,
+              boldItalic: fonts.bold,
               fontFallback: fonts.fallback,
             )
           : null,
@@ -142,56 +461,141 @@ abstract final class NotePdfExporter {
         DateFormat.yMMMd().format(view.note.createdAt.toLocal());
     final langLabel = view.activeLangCode ?? view.note.targetLanguage;
     final title = sanitizeForPdf(view.title, asciiOnly: asciiOnly);
+    final displayTitle =
+        title.isEmpty ? 'NoteGenius AI Study Pack' : title;
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
+        margin: const pw.EdgeInsets.fromLTRB(32, 34, 32, 34),
+        header: (context) {
+          if (context.pageNumber == 1) return pw.SizedBox();
+          return pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 10),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'NoteGenius AI',
+                  style: pw.TextStyle(
+                    fontSize: 8.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.indigo600,
+                  ),
+                ),
+                pw.Text(
+                  displayTitle,
+                  style: const pw.TextStyle(
+                    fontSize: 8.5,
+                    color: PdfColors.grey600,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+        footer: (context) => pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 10),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Generated by NoteGenius AI',
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.grey600,
+                ),
+              ),
+              pw.Text(
+                'Page ${context.pageNumber} of ${context.pagesCount}',
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.grey600,
+                ),
+              ),
+            ],
+          ),
+        ),
         build: (context) {
           final widgets = <pw.Widget>[
-            pw.Text(
-              title.isEmpty ? 'NoteGenius AI Study Pack' : title,
-              style: pw.TextStyle(
-                fontSize: 20,
-                fontWeight: pw.FontWeight.bold,
+            pw.Container(
+              padding: const pw.EdgeInsets.all(14),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.indigo50,
+                borderRadius: pw.BorderRadius.circular(8),
+                border: pw.Border.all(color: PdfColors.indigo200, width: 0.8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'NOTEGENIUS AI STUDY PACK',
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.indigo700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    displayTitle,
+                    style: pw.TextStyle(
+                      fontSize: 18,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.grey900,
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    sanitizeForPdf(
+                      'Source: ${view.note.sourceType.label} | Date: $dateStr | Language: $langLabel',
+                      asciiOnly: asciiOnly,
+                    ),
+                    style: const pw.TextStyle(
+                      fontSize: 9.5,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
+                ],
               ),
             ),
-            pw.SizedBox(height: 6),
-            pw.Text(
-              sanitizeForPdf(
-                'Source: ${view.note.sourceType.label} | Date: $dateStr | Language: $langLabel',
-                asciiOnly: asciiOnly,
-              ),
-              style: const pw.TextStyle(
-                fontSize: 10,
-                color: PdfColors.grey700,
-              ),
-            ),
-            pw.Divider(height: 20),
+            pw.SizedBox(height: 14),
           ];
 
           if (view.summaryMarkdown.trim().isNotEmpty) {
-            widgets.addAll([
-              _sectionHeader('Executive Summary'),
-              pw.Text(
-                _stripMarkdownNoise(view.summaryMarkdown, asciiOnly: asciiOnly),
-                style: const pw.TextStyle(fontSize: 11, lineSpacing: 3),
-              ),
-              pw.SizedBox(height: 14),
-            ]);
+            widgets.add(_sectionHeader('Executive Summary'));
+            widgets.addAll(
+              buildMarkdownWidgets(view.summaryMarkdown, asciiOnly: asciiOnly),
+            );
+            widgets.add(pw.SizedBox(height: 12));
           }
 
           if (view.keyTakeaways.isNotEmpty) {
             widgets.add(_sectionHeader('Key Takeaways'));
             for (final t in view.keyTakeaways) {
-              final clean = sanitizeForPdf(t, asciiOnly: asciiOnly);
+              final clean = t.trim();
               if (clean.isEmpty) continue;
               widgets.add(
-                pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 4),
-                  child: pw.Bullet(
-                    text: clean,
-                    style: const pw.TextStyle(fontSize: 11),
+                pw.Container(
+                  margin: const pw.EdgeInsets.only(bottom: 5),
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColors.grey50,
+                    borderRadius: pw.BorderRadius.circular(4),
+                    border: pw.Border.all(color: PdfColors.grey300, width: 0.6),
+                  ),
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      children: parseInlineSpans(
+                        clean,
+                        baseStyle: const pw.TextStyle(fontSize: 10.5),
+                        asciiOnly: asciiOnly,
+                      ),
+                    ),
                   ),
                 ),
               );
@@ -209,14 +613,20 @@ abstract final class NotePdfExporter {
                 if (item.dueDate != null && item.dueDate!.isNotEmpty)
                   'Due: ${item.dueDate}',
               ].join(' | ');
-              final line = sanitizeForPdf(
-                '$box ${item.text}${extra.isNotEmpty ? ' ($extra)' : ''}',
-                asciiOnly: asciiOnly,
-              );
+              final line =
+                  '$box ${item.text}${extra.isNotEmpty ? ' ($extra)' : ''}';
               widgets.add(
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(bottom: 4),
-                  child: pw.Text(line, style: const pw.TextStyle(fontSize: 11)),
+                  child: pw.RichText(
+                    text: pw.TextSpan(
+                      children: parseInlineSpans(
+                        line,
+                        baseStyle: const pw.TextStyle(fontSize: 10.5),
+                        asciiOnly: asciiOnly,
+                      ),
+                    ),
+                  ),
                 ),
               );
             }
@@ -224,17 +634,14 @@ abstract final class NotePdfExporter {
           }
 
           if ((view.cheatSheetMarkdown ?? '').trim().isNotEmpty) {
-            widgets.addAll([
-              _sectionHeader('Exam Cheat Sheet'),
-              pw.Text(
-                _stripMarkdownNoise(
-                  view.cheatSheetMarkdown!,
-                  asciiOnly: asciiOnly,
-                ),
-                style: const pw.TextStyle(fontSize: 11, lineSpacing: 3),
+            widgets.add(_sectionHeader('Exam Cheat Sheet'));
+            widgets.addAll(
+              buildMarkdownWidgets(
+                view.cheatSheetMarkdown!,
+                asciiOnly: asciiOnly,
               ),
-              pw.SizedBox(height: 12),
-            ]);
+            );
+            widgets.add(pw.SizedBox(height: 12));
           }
 
           if (view.flashcards.isNotEmpty) {
@@ -243,32 +650,36 @@ abstract final class NotePdfExporter {
               final c = view.flashcards[i];
               widgets.add(
                 pw.Container(
-                  margin: const pw.EdgeInsets.only(bottom: 8),
-                  padding: const pw.EdgeInsets.all(8),
+                  margin: const pw.EdgeInsets.only(bottom: 7),
+                  padding: const pw.EdgeInsets.all(9),
                   decoration: pw.BoxDecoration(
-                    border: pw.Border.all(color: PdfColors.grey300),
-                    borderRadius: pw.BorderRadius.circular(4),
+                    border: pw.Border.all(color: PdfColors.grey300, width: 0.7),
+                    borderRadius: pw.BorderRadius.circular(5),
                   ),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text(
-                        sanitizeForPdf(
-                          'Q${i + 1}: ${c.front}',
-                          asciiOnly: asciiOnly,
-                        ),
-                        style: pw.TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: pw.FontWeight.bold,
+                      pw.RichText(
+                        text: pw.TextSpan(
+                          children: parseInlineSpans(
+                            'Q${i + 1}: ${c.front}',
+                            baseStyle: pw.TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                            asciiOnly: asciiOnly,
+                          ),
                         ),
                       ),
-                      pw.SizedBox(height: 2),
-                      pw.Text(
-                        sanitizeForPdf(
-                          'A: ${c.back}',
-                          asciiOnly: asciiOnly,
+                      pw.SizedBox(height: 3),
+                      pw.RichText(
+                        text: pw.TextSpan(
+                          children: parseInlineSpans(
+                            'A: ${c.back}',
+                            baseStyle: const pw.TextStyle(fontSize: 10),
+                            asciiOnly: asciiOnly,
+                          ),
                         ),
-                        style: const pw.TextStyle(fontSize: 10.5),
                       ),
                     ],
                   ),
@@ -283,45 +694,56 @@ abstract final class NotePdfExporter {
             for (var i = 0; i < view.quizQuestions.length; i++) {
               final q = view.quizQuestions[i];
               widgets.add(
-                pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 8),
+                pw.Container(
+                  margin: const pw.EdgeInsets.only(bottom: 8),
+                  padding: const pw.EdgeInsets.all(9),
+                  decoration: pw.BoxDecoration(
+                    border: pw.Border.all(color: PdfColors.grey300, width: 0.7),
+                    borderRadius: pw.BorderRadius.circular(5),
+                  ),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text(
-                        sanitizeForPdf(
-                          '${i + 1}. ${q.question}',
-                          asciiOnly: asciiOnly,
-                        ),
-                        style: pw.TextStyle(
-                          fontSize: 11,
-                          fontWeight: pw.FontWeight.bold,
+                      pw.RichText(
+                        text: pw.TextSpan(
+                          children: parseInlineSpans(
+                            '${i + 1}. ${q.question}',
+                            baseStyle: pw.TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                            asciiOnly: asciiOnly,
+                          ),
                         ),
                       ),
                       for (var optIdx = 0;
                           optIdx < q.options.length;
                           optIdx++)
                         pw.Padding(
-                          padding: const pw.EdgeInsets.only(left: 12, top: 2),
-                          child: pw.Text(
-                            sanitizeForPdf(
-                              '${String.fromCharCode(65 + optIdx)}) ${q.options[optIdx]}',
-                              asciiOnly: asciiOnly,
+                          padding: const pw.EdgeInsets.only(left: 10, top: 2),
+                          child: pw.RichText(
+                            text: pw.TextSpan(
+                              children: parseInlineSpans(
+                                '${String.fromCharCode(65 + optIdx)}) ${q.options[optIdx]}',
+                                baseStyle: const pw.TextStyle(fontSize: 10),
+                                asciiOnly: asciiOnly,
+                              ),
                             ),
-                            style: const pw.TextStyle(fontSize: 10),
                           ),
                         ),
                       if (q.options.isNotEmpty)
                         pw.Padding(
-                          padding: const pw.EdgeInsets.only(left: 12, top: 3),
-                          child: pw.Text(
-                            sanitizeForPdf(
-                              'Answer: ${String.fromCharCode(65 + q.correctOptionIndex)} - ${q.explanation}',
-                              asciiOnly: asciiOnly,
-                            ),
-                            style: const pw.TextStyle(
-                              fontSize: 9.5,
-                              color: PdfColors.grey700,
+                          padding: const pw.EdgeInsets.only(left: 10, top: 4),
+                          child: pw.RichText(
+                            text: pw.TextSpan(
+                              children: parseInlineSpans(
+                                'Answer: ${String.fromCharCode(65 + q.correctOptionIndex)} - ${q.explanation}',
+                                baseStyle: const pw.TextStyle(
+                                  fontSize: 9.5,
+                                  color: PdfColors.grey700,
+                                ),
+                                asciiOnly: asciiOnly,
+                              ),
                             ),
                           ),
                         ),
@@ -343,13 +765,20 @@ abstract final class NotePdfExporter {
   static pw.Widget _sectionHeader(String title) {
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 6),
-      child: pw.Text(
-        title,
-        style: pw.TextStyle(
-          fontSize: 14,
-          fontWeight: pw.FontWeight.bold,
-          color: PdfColors.indigo,
-        ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            title,
+            style: pw.TextStyle(
+              fontSize: 13.5,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.indigo800,
+            ),
+          ),
+          pw.SizedBox(height: 2),
+          pw.Divider(color: PdfColors.indigo100, height: 4),
+        ],
       ),
     );
   }

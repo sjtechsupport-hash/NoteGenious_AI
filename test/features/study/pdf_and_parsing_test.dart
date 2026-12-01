@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:note_genius_ai/features/notes/domain/note_model.dart';
 import 'package:note_genius_ai/features/study/data/note_pdf_exporter.dart';
 import 'package:note_genius_ai/features/study/domain/study_models.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -89,6 +90,60 @@ void main() {
       expect(pdfBytes.length, greaterThan(5000));
       final header = ascii.decode(pdfBytes.sublist(0, 5));
       expect(header, '%PDF-');
+    });
+
+    test('parseInlineSpans strips raw markdown delimiters and applies bold/italic styles',
+        () {
+      final spans = NotePdfExporter.parseInlineSpans(
+        'Use **Causal Diamonds** with *quantum* `E=mc^2` formulas.',
+        baseStyle: const pw.TextStyle(fontSize: 10.5),
+        asciiOnly: false,
+      );
+      final joined = spans.map((s) => s.text ?? '').join();
+      expect(joined, 'Use Causal Diamonds with quantum E=mc^2 formulas.');
+      expect(joined, isNot(contains('**')));
+      expect(joined, isNot(contains('`')));
+      expect(spans.any((s) => s.style?.fontWeight == pw.FontWeight.bold), isTrue);
+      expect(spans.any((s) => s.style?.fontStyle == pw.FontStyle.italic), isTrue);
+    });
+
+    test('NotePdfExporter handles long multi-page Markdown, tables, code blocks & Hindi without TooManyPagesException',
+        () async {
+      final longBullets = List.generate(
+        45,
+        (i) => '- **Point ${i + 1}**: Detailed explanation of *quantum* gravity & हिंदी नोट्स.',
+      ).join('\n');
+
+      final note = NoteModel.fromJson({
+        'id': 'n-long',
+        'user_id': 'u-1',
+        'title': 'Long Study Pack',
+        'raw_transcript': 'Transcript',
+        'original_language_code': 'en',
+        'target_language': 'English',
+        'summary_markdown': '''
+# Executive Overview
+## Key Concepts
+$longBullets
+
+| Term | Meaning |
+| --- | --- |
+| Gravity | Spacetime curvature |
+| Entropy | Information bound |
+
+```dart
+final e = m * c * c;
+```
+''',
+        'cheat_sheet_markdown': '### Quick Formula\n1. **First law**: Energy is conserved.',
+        'source_type': 'pdf',
+        'status': 'ready',
+      });
+
+      final view = ResolvedStudyView.fromNote(note);
+      final bytes = await NotePdfExporter.buildPdfBytes(view);
+      expect(bytes.length, greaterThan(5000));
+      expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
     });
   });
 }
