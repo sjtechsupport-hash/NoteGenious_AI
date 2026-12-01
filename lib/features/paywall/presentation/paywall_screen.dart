@@ -6,6 +6,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../quota/data/entitlement_service.dart';
 import '../../quota/presentation/quota_notifier.dart';
 
+enum _PlanKind { annual, monthly }
+
 class PaywallScreen extends ConsumerStatefulWidget {
   const PaywallScreen({super.key});
 
@@ -17,7 +19,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   Offerings? _offerings;
   bool _loadingOfferings = true;
   bool _processing = false;
-  int _selectedPackageIndex = 0;
+  int _selectedIndex = 0; // 0 = Annual (default), 1 = Monthly
 
   static const _benefits = <String>[
     '300 AI Credits / month (20× Free)',
@@ -35,14 +37,13 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   Future<void> _loadOfferings() async {
     setState(() => _loadingOfferings = true);
-
     try {
       final offerings =
           await ref.read(entitlementServiceProvider).getOfferings();
       if (!mounted) return;
       setState(() {
         _offerings = offerings;
-        _selectedPackageIndex = 0;
+        _selectedIndex = 0;
         _loadingOfferings = false;
       });
     } catch (_) {
@@ -119,9 +120,19 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
+  String _ctaLabel(List<Package> packages) {
+    if (packages.isNotEmpty) {
+      final pkg = packages[_selectedIndex.clamp(0, packages.length - 1)];
+      return pkg.packageType == PackageType.monthly
+          ? 'Start Monthly Pro'
+          : 'Start Annual Pro';
+    }
+    return _selectedIndex == 1 ? 'Start Monthly Pro' : 'Start Annual Pro';
+  }
+
   void _onPrimaryCtaPressed(List<Package> packages) {
     if (packages.isNotEmpty) {
-      final safeIndex = _selectedPackageIndex.clamp(0, packages.length - 1);
+      final safeIndex = _selectedIndex.clamp(0, packages.length - 1);
       _purchasePackage(packages[safeIndex]);
       return;
     }
@@ -141,9 +152,12 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final packages = _sortedPackages();
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       appBar: AppBar(
+        elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           tooltip: 'Close',
           icon: const Icon(Icons.close_rounded),
@@ -153,7 +167,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          padding: EdgeInsets.fromLTRB(20, 8, 20, 28 + bottomInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -183,7 +197,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Text(
                 'Unlock NoteGenius Pro',
                 textAlign: TextAlign.center,
@@ -191,7 +205,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 'Turn PDFs, YouTube lectures, photos & audio into visual notes, 1-page exam cheat sheets & AI podcasts.',
                 textAlign: TextAlign.center,
@@ -199,29 +213,38 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
+              _BenefitsCard(benefits: _benefits, isDark: isDark),
+              const SizedBox(height: 16),
               if (_loadingOfferings)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 36),
+                  padding: EdgeInsets.symmetric(vertical: 28),
                   child: Center(child: CircularProgressIndicator()),
                 )
               else if (packages.isNotEmpty) ...[
                 for (var i = 0; i < packages.length; i++)
-                  _LivePackageCard(
-                    package: packages[i],
-                    selected: i == _selectedPackageIndex,
-                    showBestValue:
-                        packages[i].packageType == PackageType.annual &&
-                            packages.length > 1,
-                    onTap: () => setState(() => _selectedPackageIndex = i),
+                  _PlanOptionCard(
+                    title: packages[i].packageType == PackageType.annual
+                        ? 'Pro Annual'
+                        : packages[i].packageType == PackageType.monthly
+                            ? 'Pro Monthly'
+                            : packages[i].storeProduct.title,
+                    price: packages[i].storeProduct.priceString,
+                    subtitle: packages[i].packageType == PackageType.annual
+                        ? 'Best value • Billed yearly'
+                        : 'Flexible monthly billing',
+                    badgeText: packages[i].packageType == PackageType.annual
+                        ? 'BEST VALUE • SAVE 33%'
+                        : null,
+                    selected: i == _selectedIndex,
+                    isDark: isDark,
+                    onTap: () => setState(() => _selectedIndex = i),
                   ),
-                const SizedBox(height: 8),
-                _BenefitsCard(benefits: _benefits, isDark: isDark),
               ] else ...[
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 12,
+                    vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: isDark
@@ -236,7 +259,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     children: [
                       Icon(
                         Icons.info_outline_rounded,
-                        size: 20,
+                        size: 18,
                         color: scheme.primary,
                       ),
                       const SizedBox(width: 10),
@@ -255,10 +278,29 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                _PreviewProAnnualCard(benefits: _benefits, isDark: isDark),
+                const SizedBox(height: 12),
+                _PlanOptionCard(
+                  title: 'Pro Annual',
+                  price: '₹1,999/year',
+                  subtitle: '~₹167/mo • Billed yearly',
+                  badgeText: 'BEST VALUE • SAVE 33%',
+                  selected: _selectedIndex == _PlanKind.annual.index,
+                  isDark: isDark,
+                  onTap: () =>
+                      setState(() => _selectedIndex = _PlanKind.annual.index),
+                ),
+                _PlanOptionCard(
+                  title: 'Pro Monthly',
+                  price: '₹249/month',
+                  subtitle: 'Flexible monthly billing',
+                  badgeText: null,
+                  selected: _selectedIndex == _PlanKind.monthly.index,
+                  isDark: isDark,
+                  onTap: () =>
+                      setState(() => _selectedIndex = _PlanKind.monthly.index),
+                ),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
@@ -294,9 +336,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text(
-                          'Start NoteGenius Pro',
-                          style: TextStyle(
+                      : Text(
+                          _ctaLabel(packages),
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
@@ -304,7 +346,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Center(
                 child: TextButton.icon(
                   onPressed: _processing ? null : _restorePurchases,
@@ -322,7 +364,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 'Auto-renews unless cancelled 24h before period ends.\nCancel anytime in Play Store.',
                 textAlign: TextAlign.center,
@@ -339,29 +381,24 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   }
 }
 
-class _LivePackageCard extends StatelessWidget {
-  const _LivePackageCard({
-    required this.package,
+class _PlanOptionCard extends StatelessWidget {
+  const _PlanOptionCard({
+    required this.title,
+    required this.price,
+    required this.subtitle,
+    required this.badgeText,
     required this.selected,
-    required this.showBestValue,
+    required this.isDark,
     required this.onTap,
   });
 
-  final Package package;
+  final String title;
+  final String price;
+  final String subtitle;
+  final String? badgeText;
   final bool selected;
-  final bool showBestValue;
+  final bool isDark;
   final VoidCallback onTap;
-
-  String _planLabel() {
-    switch (package.packageType) {
-      case PackageType.annual:
-        return 'Pro Annual';
-      case PackageType.monthly:
-        return 'Pro Monthly';
-      default:
-        return package.storeProduct.title;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -369,15 +406,20 @@ class _LivePackageCard extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.all(18),
+        borderRadius: BorderRadius.circular(18),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: theme.cardTheme.color,
-            borderRadius: BorderRadius.circular(20),
+            color: selected
+                ? (isDark
+                    ? const Color(0xFF151C34)
+                    : scheme.primaryContainer.withValues(alpha: 0.32))
+                : (theme.cardTheme.color ?? scheme.surface),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: selected ? scheme.primary : scheme.outline,
               width: selected ? 2 : 1,
@@ -389,100 +431,43 @@ class _LivePackageCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (showBestValue) ...[
-                      const _BestValueBadge(),
+                    if (badgeText != null) ...[
+                      _BestValueBadge(label: badgeText!),
                       const SizedBox(height: 8),
                     ],
                     Text(
-                      _planLabel(),
+                      title,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
-                      package.storeProduct.priceString,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
-                    if (package.storeProduct.description.trim().isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        package.storeProduct.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    price,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(width: 12),
               _RadioIndicator(selected: selected),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PreviewProAnnualCard extends StatelessWidget {
-  const _PreviewProAnnualCard({
-    required this.benefits,
-    required this.isDark,
-  });
-
-  final List<String> benefits;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF131826) : scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: AppTheme.primaryIndigo.withValues(alpha: 0.8),
-          width: 1.8,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const _BestValueBadge(),
-              const Spacer(),
-              const _RadioIndicator(selected: true),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Pro Annual',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '₹1,999/year',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Divider(color: scheme.outline),
-          const SizedBox(height: 12),
-          for (final item in benefits) _BenefitLine(text: item),
-        ],
       ),
     );
   }
@@ -501,10 +486,10 @@ class _BenefitsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF131826) : theme.cardTheme.color,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: theme.colorScheme.outline),
       ),
       child: Column(
@@ -518,25 +503,27 @@ class _BenefitsCard extends StatelessWidget {
 }
 
 class _BestValueBadge extends StatelessWidget {
-  const _BestValueBadge();
+  const _BestValueBadge({required this.label});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [AppTheme.primaryIndigo, AppTheme.accentTeal],
         ),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: const Text(
-        'BEST VALUE • SAVE 33%',
-        style: TextStyle(
+      child: Text(
+        label,
+        style: const TextStyle(
           color: Colors.white,
-          fontSize: 11,
+          fontSize: 10.5,
           fontWeight: FontWeight.w800,
-          letterSpacing: 0.6,
+          letterSpacing: 0.5,
         ),
       ),
     );
@@ -552,8 +539,8 @@ class _RadioIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      width: 24,
-      height: 24,
+      width: 22,
+      height: 22,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
@@ -564,8 +551,8 @@ class _RadioIndicator extends StatelessWidget {
       child: selected
           ? Center(
               child: Container(
-                width: 12,
-                height: 12,
+                width: 11,
+                height: 11,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: scheme.primary,
@@ -586,7 +573,7 @@ class _BenefitLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -594,7 +581,7 @@ class _BenefitLine extends StatelessWidget {
             padding: EdgeInsets.only(top: 2),
             child: Icon(
               Icons.check_circle_rounded,
-              size: 18,
+              size: 17,
               color: AppTheme.statusReady,
             ),
           ),
@@ -602,7 +589,8 @@ class _BenefitLine extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: theme.textTheme.bodyMedium?.copyWith(
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
             ),

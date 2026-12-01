@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -15,38 +15,30 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
-  bool _showEmailForm = false;
-  bool _isSignUp = false;
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
+  late final TapGestureRecognizer _termsRecognizer;
+  late final TapGestureRecognizer _privacyRecognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    _termsRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openUrl(AppConstants.termsOfServiceUrl);
+    _privacyRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openUrl(AppConstants.privacyPolicyUrl);
+  }
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _termsRecognizer.dispose();
+    _privacyRecognizer.dispose();
     super.dispose();
   }
 
   Future<void> _openUrl(String rawUrl) async {
-    final uri = Uri.parse(rawUrl);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
-  Future<void> _submitEmail() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    final notifier = ref.read(authControllerProvider.notifier);
-    if (_isSignUp) {
-      await notifier.signUpWithEmail(
-        email: _emailController.text,
-        password: _passwordController.text,
-      );
-    } else {
-      await notifier.signInWithEmail(
-        email: _emailController.text,
-        password: _passwordController.text,
-      );
-    }
+    await launchUrl(
+      Uri.parse(rawUrl),
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   @override
@@ -55,225 +47,271 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final isLoading = authState.isLoading;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [
-                            AppTheme.primaryIndigo,
-                            AppTheme.primaryViolet,
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(22),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.primaryIndigo.withValues(alpha: 0.35),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.auto_awesome_rounded,
-                        color: Colors.white,
-                        size: 36,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    AppConstants.appName,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Turn lectures, PDFs, images, and videos into summaries, cheat sheets, flashcards, and quizzes.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  if (authState.hasError) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: scheme.error.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: scheme.error.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Text(
-                        authState.error.toString(),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.error,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? const [
+                    Color(0xFF11162B),
+                    AppTheme.darkBackground,
+                    AppTheme.darkBackground,
+                  ]
+                : const [
+                    Color(0xFFEEF1FF),
+                    AppTheme.lightBackground,
+                    AppTheme.lightBackground,
                   ],
-                  FilledButton.icon(
-                    onPressed: isLoading
-                        ? null
-                        : () => ref
-                            .read(authControllerProvider.notifier)
-                            .signInWithGoogle(),
-                    icon: isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 104,
+                        height: 104,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(28),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.primaryIndigo
+                                  .withValues(alpha: isDark ? 0.42 : 0.28),
+                              blurRadius: 30,
+                              offset: const Offset(0, 12),
                             ),
-                          )
-                        : const Icon(Icons.g_mobiledata_rounded, size: 28),
-                    label: Text(
-                      isLoading ? 'Signing in...' : 'Continue with Google',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: isLoading
-                        ? null
-                        : () => setState(() {
-                              _showEmailForm = !_showEmailForm;
-                            }),
-                    icon: const Icon(Icons.mail_outline_rounded, size: 20),
-                    label: Text(
-                      _showEmailForm
-                          ? 'Hide Email Sign-In'
-                          : 'Continue with Email',
-                    ),
-                  ),
-                  if (_showEmailForm) ...[
-                    const SizedBox(height: 20),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                _isSignUp ? 'Create Account' : 'Email Sign-In',
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 14),
-                              TextFormField(
-                                controller: _emailController,
-                                keyboardType: TextInputType.emailAddress,
-                                autofillHints: const [AutofillHints.email],
-                                decoration: const InputDecoration(
-                                  labelText: 'Email',
-                                  prefixIcon: Icon(Icons.email_outlined),
-                                ),
-                                validator: (val) {
-                                  final v = val?.trim() ?? '';
-                                  if (v.isEmpty || !v.contains('@')) {
-                                    return 'Enter a valid email address';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _passwordController,
-                                obscureText: true,
-                                autofillHints: const [AutofillHints.password],
-                                decoration: const InputDecoration(
-                                  labelText: 'Password',
-                                  prefixIcon: Icon(Icons.lock_outline_rounded),
-                                ),
-                                validator: (val) {
-                                  if ((val ?? '').length < 6) {
-                                    return 'Password must be at least 6 characters';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 16),
-                              FilledButton(
-                                onPressed: isLoading ? null : _submitEmail,
-                                child: Text(
-                                  _isSignUp ? 'Create Account' : 'Sign In',
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: isLoading
-                                    ? null
-                                    : () => setState(() {
-                                          _isSignUp = !_isSignUp;
-                                        }),
-                                child: Text(
-                                  _isSignUp
-                                      ? 'Already have an account? Sign In'
-                                      : 'Need an account? Sign Up',
-                                ),
-                              ),
-                            ],
+                            BoxShadow(
+                              color: AppTheme.primaryViolet
+                                  .withValues(alpha: isDark ? 0.25 : 0.16),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(28),
+                          child: Image.asset(
+                            'assets/icon/app_icon.png',
+                            width: 104,
+                            height: 104,
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 28),
-                  Text.rich(
-                    TextSpan(
-                      style: theme.textTheme.bodySmall?.copyWith(
+                    const SizedBox(height: 24),
+                    Text(
+                      AppConstants.appName,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Turn lectures, PDFs, photos, and YouTube videos into smart notes, flashcards, quizzes, and AI podcasts.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
+                        height: 1.5,
                       ),
-                      children: [
-                        const TextSpan(text: 'By continuing, you agree to our '),
-                        TextSpan(
-                          text: 'Terms of Service',
-                          style: TextStyle(
-                            color: scheme.primary,
-                            decoration: TextDecoration.underline,
-                          ),
-                          recognizer: TapGestureRecognizer()
-                            ..onTap =
-                                () => _openUrl(AppConstants.termsOfServiceUrl),
+                    ),
+                    const SizedBox(height: 20),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: const [
+                        _FeaturePill(
+                          icon: Icons.mic_rounded,
+                          label: 'Audio & Lectures',
+                          color: AppTheme.primaryViolet,
                         ),
-                        const TextSpan(text: ' and '),
-                        TextSpan(
-                          text: 'Privacy Policy',
-                          style: TextStyle(
-                            color: scheme.primary,
-                            decoration: TextDecoration.underline,
-                          ),
-                          recognizer: TapGestureRecognizer()
-                            ..onTap =
-                                () => _openUrl(AppConstants.privacyPolicyUrl),
+                        _FeaturePill(
+                          icon: Icons.picture_as_pdf_rounded,
+                          label: 'PDF & YouTube',
+                          color: Color(0xFF3B82F6),
                         ),
-                        const TextSpan(text: '.'),
+                        _FeaturePill(
+                          icon: Icons.headphones_rounded,
+                          label: 'Flashcards & Podcasts',
+                          color: AppTheme.accentTeal,
+                        ),
                       ],
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                    const SizedBox(height: 32),
+                    if (authState.hasError) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: scheme.error.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: scheme.error.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          authState.error.toString(),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.error,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    SizedBox(
+                      height: 54,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
+                          foregroundColor: isDark
+                              ? const Color(0xFF0F172A)
+                              : Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: 0,
+                        ),
+                        onPressed: isLoading
+                            ? null
+                            : () => ref
+                                .read(authControllerProvider.notifier)
+                                .signInWithGoogle(),
+                        child: isLoading
+                            ? SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: isDark
+                                      ? const Color(0xFF0F172A)
+                                      : Colors.white,
+                                ),
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(0xFFEEF2FF)
+                                          : Colors.white,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Text(
+                                      'G',
+                                      style: TextStyle(
+                                        color: Color(0xFF4285F4),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  const Text(
+                                    'Continue with Google',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text.rich(
+                      TextSpan(
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.5,
+                        ),
+                        children: [
+                          const TextSpan(text: 'By continuing, you agree to our '),
+                          TextSpan(
+                            text: 'Terms of Service',
+                            style: TextStyle(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline,
+                            ),
+                            recognizer: _termsRecognizer,
+                          ),
+                          const TextSpan(text: ' and '),
+                          TextSpan(
+                            text: 'Privacy Policy',
+                            style: TextStyle(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline,
+                            ),
+                            recognizer: _privacyRecognizer,
+                          ),
+                          const TextSpan(text: '.'),
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _FeaturePill extends StatelessWidget {
+  const _FeaturePill({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: theme.cardTheme.color,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }

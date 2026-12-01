@@ -9,9 +9,8 @@ import '../domain/target_language.dart';
 import 'create_note_sheet.dart';
 import 'target_language_picker.dart';
 
-/// Home Capture Studio tab matching the reference design:
-/// top brand + credits % pill + Upgrade CTA, centered hero ("What do you want
-/// to learn?"), topic input pill, quick multimodal source pills, and language picker.
+/// Home Capture Studio tab with single-line branded header, real mascot hero,
+/// elevated topic prompt pill, quick multimodal source pills, and language picker.
 class HomeCaptureScreen extends ConsumerStatefulWidget {
   const HomeCaptureScreen({super.key});
 
@@ -46,7 +45,9 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
             ListTile(
               leading: const Icon(Icons.mic_rounded),
               title: const Text('Record Live Audio'),
-              subtitle: const Text('Background-safe .m4a lecture recording (1 credit/min)'),
+              subtitle: const Text(
+                'Background-safe .m4a lecture recording (1 credit/min)',
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
                 CaptureCoordinator.launchRecordAudio(context);
@@ -74,6 +75,7 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
     final lang = ref.watch(targetLanguageProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     final pct = quota.limitMinutes > 0
         ? ((quota.remainingMinutes / quota.limitMinutes) * 100)
@@ -89,41 +91,37 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Row(
                 children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [
-                          AppTheme.primaryIndigo,
-                          AppTheme.primaryViolet,
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: Colors.white,
-                      size: 18,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: Image.asset(
+                      'assets/icon/app_icon.png',
+                      width: 30,
+                      height: 30,
+                      fit: BoxFit.cover,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'NoteGenius AI',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   InkWell(
                     onTap: () =>
                         ref.read(quotaNotifierProvider.notifier).refreshQuota(),
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
+                        horizontal: 10,
+                        vertical: 6,
                       ),
                       decoration: BoxDecoration(
                         color: scheme.primaryContainer.withValues(alpha: 0.7),
@@ -137,10 +135,10 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                         children: [
                           Icon(
                             Icons.bolt_rounded,
-                            size: 15,
+                            size: 14,
                             color: scheme.primary,
                           ),
-                          const SizedBox(width: 3),
+                          const SizedBox(width: 2),
                           Text(
                             '$pct%',
                             style: theme.textTheme.labelMedium?.copyWith(
@@ -153,7 +151,7 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                     ),
                   ),
                   if (!quota.isPro) ...[
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     InkWell(
                       onTap: () {
                         Navigator.of(context).push(
@@ -165,8 +163,8 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                       borderRadius: BorderRadius.circular(999),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 7,
+                          horizontal: 12,
+                          vertical: 6,
                         ),
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
@@ -182,16 +180,16 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                           children: [
                             Icon(
                               Icons.auto_awesome_rounded,
-                              size: 14,
+                              size: 13,
                               color: Colors.white,
                             ),
-                            SizedBox(width: 5),
+                            SizedBox(width: 4),
                             Text(
                               'Upgrade',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                                fontSize: 12.5,
                               ),
                             ),
                           ],
@@ -207,7 +205,7 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
-                    vertical: 20,
+                    vertical: 16,
                   ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
@@ -215,35 +213,27 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          width: 92,
-                          height: 92,
+                          width: 88,
+                          height: 88,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                Color(0xFF1E3A8A),
-                                AppTheme.primaryIndigo,
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
                             borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: scheme.primary.withValues(alpha: 0.45),
-                              width: 1.5,
-                            ),
                             boxShadow: [
                               BoxShadow(
                                 color: AppTheme.primaryIndigo
-                                    .withValues(alpha: 0.25),
+                                    .withValues(alpha: isDark ? 0.35 : 0.22),
                                 blurRadius: 28,
                                 offset: const Offset(0, 10),
                               ),
                             ],
                           ),
-                          child: const Icon(
-                            Icons.smart_toy_rounded,
-                            size: 46,
-                            color: Colors.white,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: Image.asset(
+                              'assets/icon/app_icon.png',
+                              width: 88,
+                              height: 88,
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 22),
@@ -254,12 +244,20 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        Text(
-                          'learn?',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: const Color(0xFF06B6D4),
+                        ShaderMask(
+                          shaderCallback: (bounds) => const LinearGradient(
+                            colors: [
+                              AppTheme.primaryIndigo,
+                              Color(0xFF06B6D4),
+                            ],
+                          ).createShader(bounds),
+                          child: Text(
+                            'learn?',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 24),
@@ -269,6 +267,14 @@ class _HomeCaptureScreenState extends ConsumerState<HomeCaptureScreen> {
                             color: theme.cardTheme.color,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(color: scheme.outline),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black
+                                    .withValues(alpha: isDark ? 0.25 : 0.06),
+                                blurRadius: 16,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
                           ),
                           child: Row(
                             children: [

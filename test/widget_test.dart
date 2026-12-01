@@ -1,15 +1,49 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:note_genius_ai/core/config/app_env.dart';
+import 'package:note_genius_ai/core/constants/app_constants.dart';
+import 'package:note_genius_ai/core/services/device_id_service.dart';
 import 'package:note_genius_ai/core/theme/app_theme.dart';
+import 'package:note_genius_ai/core/theme/theme_mode_provider.dart';
 import 'package:note_genius_ai/features/auth/presentation/auth_screen.dart';
 import 'package:note_genius_ai/features/notes/domain/note_model.dart';
+import 'package:note_genius_ai/features/paywall/presentation/paywall_screen.dart';
 import 'package:note_genius_ai/features/quota/domain/quota_status.dart';
 import 'package:note_genius_ai/features/quota/presentation/widgets/credits_pill_bar.dart';
 import 'package:note_genius_ai/features/study/presentation/widgets/flashcards_tab.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
+import 'package:note_genius_ai/features/quota/data/entitlement_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class _EmptyOfferingsEntitlementService extends EntitlementService {
+  _EmptyOfferingsEntitlementService()
+      : super(
+          supabase: SupabaseClient(
+            'https://example.supabase.co',
+            'anon-key',
+            authOptions: const AuthClientOptions(autoRefreshToken: false),
+          ),
+          deviceIdService: DeviceIdService(),
+          env: const AppEnv(
+            supabaseUrl: 'https://example.supabase.co',
+            supabaseAnonKey: 'anon-key',
+            googleWebClientId: 'google-client-id',
+            revenueCatAndroidApiKey: 'rc-key',
+          ),
+        );
+
+  @override
+  Future<Offerings> getOfferings() async {
+    throw Exception('Store offerings unavailable in test');
+  }
+}
 
 void main() {
-  testWidgets('AuthScreen renders Google Sign-In, Email fallback, and legal links',
+  testWidgets('AuthScreen renders Google-only Sign-In without Email option',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -22,14 +56,74 @@ void main() {
 
     expect(find.text('NoteGenius AI'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Continue with Email'), findsOneWidget);
+    expect(find.text('Continue with Email'), findsNothing);
     expect(find.textContaining('Terms of Service'), findsOneWidget);
+    expect(find.textContaining('Privacy Policy'), findsOneWidget);
+  });
 
-    await tester.tap(find.text('Continue with Email'));
+  testWidgets('PaywallScreen renders both Pro Annual and Pro Monthly plans',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          entitlementServiceProvider.overrideWithValue(
+            _EmptyOfferingsEntitlementService(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.darkTheme(),
+          home: const PaywallScreen(),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Email Sign-In'), findsOneWidget);
-    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Pro Annual'), findsOneWidget);
+    expect(find.text('Pro Monthly'), findsOneWidget);
+    expect(find.text('Start Annual Pro'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Pro Monthly'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pro Monthly'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start Monthly Pro'), findsOneWidget);
+  });
+
+  test('themeModeProvider persists system, light, and dark in Hive settings_box',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('ng_theme_test_');
+    try {
+      Hive.init(tempDir.path);
+      final box = await Hive.openBox<dynamic>(AppConstants.settingsBoxName);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(themeModeProvider), ThemeMode.system);
+
+      await container
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.light);
+      expect(container.read(themeModeProvider), ThemeMode.light);
+      expect(box.get(themeModeSettingKey), 'light');
+
+      await container
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.dark);
+      expect(container.read(themeModeProvider), ThemeMode.dark);
+      expect(box.get(themeModeSettingKey), 'dark');
+
+      await container
+          .read(themeModeProvider.notifier)
+          .setThemeMode(ThemeMode.system);
+      expect(container.read(themeModeProvider), ThemeMode.system);
+      expect(box.get(themeModeSettingKey), 'system');
+
+      await box.close();
+    } finally {
+      await tempDir.delete(recursive: true);
+    }
   });
 
   testWidgets('CreditsPillBar displays Free and Pro credit counts accurately',
@@ -96,7 +190,6 @@ void main() {
       findsOneWidget,
     );
 
-    // Unmount widget to ensure AnimationController.dispose() runs without error.
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     await tester.pumpAndSettle();
   });
